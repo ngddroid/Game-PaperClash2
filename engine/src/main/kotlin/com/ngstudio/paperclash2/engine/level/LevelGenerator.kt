@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * their finished levels change shape.
  */
 object LevelGenerator {
-    const val VERSION = 2
+    const val VERSION = 3
     private const val SALT = 0x5EEDL
 
     /** Fraction of a capable player's raw claim rate expected to stick (rivals contest the rest). */
@@ -138,7 +138,7 @@ object LevelGenerator {
 
         val knockouts = 2 + (2.5f * d).roundToInt()
         val rivalCount = when (mode) {
-            Mode.CLAIM -> (2.2f + 7f * d).roundToInt().coerceIn(2, 9)
+            Mode.CLAIM, Mode.CONQUER -> (2.2f + 7f * d).roundToInt().coerceIn(2, 9)
             Mode.COIN_RUSH -> (1f + 3f * d).roundToInt().coerceIn(1, 4)
             Mode.KNOCKOUT -> max(knockouts + 1, (3f + 5f * d).roundToInt()).coerceIn(3, 9)
             Mode.DOMINATE, Mode.SURVIVE -> (3f + 7f * d).roundToInt().coerceIn(3, 10)
@@ -149,7 +149,7 @@ object LevelGenerator {
         val players = rivalCount + 1 + (if (mode == Mode.BOSS) 1 else 0)
         val area = (perPlayer * players * roomFactor).toInt().coerceIn(2600, 24000)
         val time = when (mode) {
-            Mode.CLAIM -> 165f + (if (rivalCount > 7) 15f else 0f)
+            Mode.CLAIM, Mode.CONQUER -> 165f + (if (rivalCount > 7) 15f else 0f)
             Mode.COIN_RUSH -> 70f
             Mode.KNOCKOUT -> 110f + 10f * knockouts
             Mode.DOMINATE -> 120f
@@ -159,7 +159,7 @@ object LevelGenerator {
         val rate = 14f + 26f * d
         val claim1 = MathX.clamp(100f * claimFactor * rate * time / area, 15f, 50f).roundToInt().toFloat()
         val goal = when (mode) {
-            Mode.CLAIM -> Goal(mode, claim1, claim1 + max(8f, (claim1 * 0.35f).roundToInt().toFloat()),
+            Mode.CLAIM, Mode.CONQUER -> Goal(mode, claim1, claim1 + max(8f, (claim1 * 0.35f).roundToInt().toFloat()),
                 minOf(85f, claim1 + max(15f, (claim1 * 0.7f).roundToInt().toFloat())))
             Mode.COIN_RUSH -> {
                 val t1 = 10f + (4f * d).roundToInt()

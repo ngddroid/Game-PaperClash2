@@ -14,6 +14,7 @@ interface AdService {
 
 object Placements {
     const val UNLOCK_LEVEL = "unlock_level"
+    const val UNLOCK_SHAPE = "unlock_shape"
     const val REVIVE = "revive"
     const val DOUBLE_COINS = "double_coins"
     const val EXTRA_SPIN = "extra_spin"

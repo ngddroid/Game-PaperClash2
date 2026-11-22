@@ -284,3 +284,50 @@ Coin sources (same as now):
 - [ ] Godot-rendered thumbnails appear in the Album, Levels and Store.
 - [ ] Only level 1 is open on a fresh install. Debug locked level → watch ad → unlocked.
 - [ ] A release build launches, plays a level and shows results, with no debug features.
+
+---
+
+## 10. Phase 2: the Shape Journey (100 shapes)
+
+The second review asked for:
+
+- a way to play without levels, like the shape path in our iOS PaperClash project;
+- about 100 shapes that unlock one by one, each after the one before it is completed;
+- a new priority order: **shapes are the core feature, levels second, the shop third.**
+
+### 10.1 Rules
+
+| Rule | Decision |
+|---|---|
+| Shapes | `SolidLibrary` grows from 47 to 100 objects (53 new: bean, barrel, tetra, spinner, ice cream, macaron, bunny, panda, penguin, octopus, dino, bulb, kettle, boat, car, cactus, Earth, satellite, sunflower, snowflake, atom, hot-air balloon…). `Journey.order` starts with the puffy cube, then goes tier by tier with the 5 families taking turns. |
+| Mode | `Mode.CONQUER`. No timer. A round ends when you are popped, when you end it from the pause menu (End Round), or when the shape is conquered. |
+| Progress | Each round's gain (`bestPercent − startPercent`) adds to the shape's total, capped at 100%. Getting popped or ending a round keeps the gain. A round that gained under 1% pays nothing. |
+| Unlocks | Only shape 1 starts open. Conquering shape *k* opens shape *k + 1*. In debug, a locked shape offers a test rewarded ad; release shows "Conquer the shape before it" and a button to play it. |
+| Difficulty | `Journey.difficulty(k)` rises from 0.04 to 0.85. The first shapes have 2–3 gentle rivals (passive, then timid and builder, with mercy); later shapes have up to 8 rivals of every archetype. Power-ups start at shape 4, rivals use them from shape 21, scissor hazards appear from shape 31. Board size grows with the rival count so planes are never crowded. |
+| Coins | A round pays `10 + 1.2 × gain + 8 × snips`; conquering shape *k* adds `300 + 40k`. Double coins by rewarded ad. |
+| Balance | Simulated novice (`Simulator.journeyRound`): about 2 rounds for the first shapes, 4–6 rounds for late ones. `JourneyTest` checks that a novice conquers each of shapes 1–4 within 8 rounds. |
+
+### 10.2 Screens
+
+| Screen | Change |
+|---|---|
+| Dock | Shapes, Levels, Home, Shop, Quests. The Shapes tab replaces the Album. |
+| Home | The current shape turning in 3D, "SHAPE k OF 100", its name, a progress strip and a big PLAY. A smaller LEVEL N button underneath keeps levels one tap away. |
+| Shapes tab | The journey map: 100 cards in a 3-column grid. Conquered shapes wear a crown, the current one pulses, locked ones are silhouettes marked "???". |
+| Round HUD | No timer. The goal panel shows the shape's total % and "+x% this round". |
+| Pause | Resume, or End Round (keeps the gain). |
+| Round result | CONQUERED!, POPPED! or ROUND OVER; the gain, an animated bar from the old total to the new one, and coins. On conquest: the crowned shape, the bonus and a "New shape unlocked!" card with NEXT SHAPE. Otherwise: an "Up next" card with the locked shape's silhouette and PLAY AGAIN. |
+
+### 10.3 Determinism
+
+- `LevelGenerator.VERSION` is now 3, because levels pick from 100 objects.
+- `Journey.spec(k, round)` has its own salt and is deterministic per shape and round.
+- Save data keys journey progress by shape id (`shapeProgress`, `shapeRounds`, `adShapes`), but unlocks follow `Journey.order`. Don't reorder it after release.
+
+### 10.4 Acceptance checklist
+
+- [x] 100 shapes in the journey, each exactly once, all rounds validate (`JourneyTest`).
+- [x] Only shape 1 is open on a fresh install. Conquering opens the next one. Debug: locked shape → watch ad → open.
+- [x] Rounds have no timer. Popped, ended and conquered rounds all keep their gain (`JourneyProgressTest`).
+- [x] On the Realme: Home → PLAY → round → End Round → result; a 96% shape → conquest → NEXT SHAPE → shape 2 at 60 fps.
+- [x] Levels still play from Home (LEVEL N) and the Levels tab.

@@ -93,6 +93,7 @@ fun modeIcon(m: Mode): Int = when (m) {
     Mode.DOMINATE -> R.drawable.ic_mode_dominate
     Mode.SURVIVE -> R.drawable.ic_mode_survive
     Mode.BOSS -> R.drawable.ic_mode_boss
+    Mode.CONQUER -> R.drawable.ic_mode_claim
 }
 
 private fun worldColor(world: Int): Color {

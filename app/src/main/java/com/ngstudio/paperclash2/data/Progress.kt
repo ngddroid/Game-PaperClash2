@@ -1,6 +1,7 @@
 package com.ngstudio.paperclash2.data
 
 import com.ngstudio.paperclash2.engine.game.SessionResult
+import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.level.LevelSpec
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
@@ -27,8 +28,92 @@ data class LevelReward(
     val unlockedNext: Boolean,
 )
 
+/** What a Shape Journey round earned. */
+data class JourneyReward(
+    val shape: Int,
+    val from: Float,
+    val to: Float,
+    val gained: Float,
+    val coins: Int,
+    val conquered: Boolean,
+    val conquerBonus: Int,
+    /** The shape that opened by conquering this one, if any. */
+    val nextShape: Int?,
+)
+
 /** Pure rules on [SaveData]: unlocking, rewards, quests, achievements, album, gifts. */
 object Progress {
+    // ------------------------------------------------------------------ shape journey
+
+    fun shapePercent(d: SaveData, k: Int): Float = d.shapeProgress[Journey.order[k]] ?: 0f
+
+    fun isConquered(d: SaveData, k: Int): Boolean = shapePercent(d, k) >= 100f
+
+    /** Only the first shape starts open; conquering a shape opens the next (or a debug ad). */
+    fun isShapeUnlocked(d: SaveData, k: Int): Boolean =
+        k == 0 || (k in 1 until Journey.count && (isConquered(d, k - 1) || Journey.order[k] in d.adShapes))
+
+    fun shapesConquered(d: SaveData): Int = (0 until Journey.count).count { isConquered(d, it) }
+
+    /** The first open shape that isn't conquered yet (the journey's frontier). */
+    fun journeyFrontier(d: SaveData): Int {
+        for (k in 0 until Journey.count) if (isShapeUnlocked(d, k) && !isConquered(d, k)) return k
+        return Journey.count - 1
+    }
+
+    /** The shape Home plays: the chosen one if it is open, else the frontier. */
+    fun currentShape(d: SaveData): Int {
+        val k = d.journeyShape
+        return if (k in 0 until Journey.count && isShapeUnlocked(d, k)) k else journeyFrontier(d)
+    }
+
+    fun roundOf(d: SaveData, k: Int): Int = d.shapeRounds[Journey.order[k]] ?: 0
+
+    fun unlockShapeByAd(d: SaveData, k: Int): SaveData =
+        d.copy(adShapes = (d.adShapes + Journey.order[k]).distinct(), journeyShape = k)
+
+    /** Adds a round's gained land to its shape; at 100% the shape is conquered and the next opens. */
+    fun applyJourney(d: SaveData, k: Int, spec: LevelSpec, r: SessionResult, playSeconds: Float): Pair<SaveData, JourneyReward> {
+        val id = Journey.order[k]
+        val from = shapePercent(d, k)
+        val gained = r.gained.coerceAtLeast(0f)
+        val to = min(100f, from + gained)
+        val conquered = from < 100f && to >= 100f
+        val bonus = if (conquered) Journey.reward(k) else 0
+        // a round that gained nothing pays nothing, so starting and leaving rounds can't farm coins
+        val played = gained >= 1f || r.snips > 0
+        val coins = (if (played) 10 else 0) + (gained * 1.2f).toInt() + 8 * r.snips + bonus
+        var save = d.copy(
+            shapeProgress = d.shapeProgress + (id to to),
+            shapeRounds = d.shapeRounds + (id to roundOf(d, k) + 1),
+        )
+        var next: Int? = null
+        if (conquered) {
+            // the conquered shape joins the album, and the journey moves on
+            val tier = save.album[id] ?: 0
+            save = save.copy(album = save.album + (id to max(1, tier)))
+            if (k + 1 < Journey.count) {
+                next = k + 1
+                save = save.copy(journeyShape = k + 1)
+            }
+        }
+        val stats0 = d.stats
+        save = save.copy(
+            coins = save.coins + coins,
+            stats = stats0.copy(
+                levelsPlayed = stats0.levelsPlayed + 1,
+                snips = stats0.snips + r.snips,
+                captures = stats0.captures + r.captures,
+                pops = stats0.pops + if (r.cause != null) 1 else 0,
+                bestCombo = max(stats0.bestCombo, r.maxCombo),
+                playSeconds = stats0.playSeconds + playSeconds.toLong(),
+                bestPercent = max(stats0.bestPercent, r.bestPercent),
+            ),
+        )
+        if (played) save = Quests.progress(save, r, spec)
+        return save to JourneyReward(k, from, to, gained, coins, conquered, bonus, next)
+    }
+
     fun today(): Long = LocalDate.now().toEpochDay()
 
     fun starsOf(d: SaveData, level: Int): Int {

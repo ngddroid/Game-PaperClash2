@@ -91,10 +91,13 @@ fun OutlinedText(
     outline: Color = Color(0xB31F2A4A),
     width: Float = 7f,
     align: TextAlign = TextAlign.Center,
+    singleLine: Boolean = false,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        Text(text, style = style.copy(color = outline, drawStyle = Stroke(width = width, join = StrokeJoin.Round)), textAlign = align)
-        Text(text, style = style, textAlign = align)
+        val lines = if (singleLine) 1 else Int.MAX_VALUE
+        Text(text, style = style.copy(color = outline, drawStyle = Stroke(width = width, join = StrokeJoin.Round)), textAlign = align,
+            maxLines = lines, softWrap = !singleLine)
+        Text(text, style = style, textAlign = align, maxLines = lines, softWrap = !singleLine)
     }
 }
 

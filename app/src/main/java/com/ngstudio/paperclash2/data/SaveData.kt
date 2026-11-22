@@ -34,6 +34,14 @@ data class SaveData(
     val shapeThreeStars: Map<String, Int> = emptyMap(),
     val albumPagesClaimed: List<String> = emptyList(),
     val starRoadClaimed: Int = 0,
+    /** Shape journey: shape id -> how much of it is conquered (0..100 %). */
+    val shapeProgress: Map<String, Float> = emptyMap(),
+    /** Journey index of the shape Home plays next. */
+    val journeyShape: Int = 0,
+    /** Journey rounds played per shape id (each round gets its own layout). */
+    val shapeRounds: Map<String, Int> = emptyMap(),
+    /** Shapes opened early with a (debug) rewarded ad. */
+    val adShapes: List<String> = emptyList(),
     val spinDay: Long = -1,
     val stats: Stats = Stats(),
 )

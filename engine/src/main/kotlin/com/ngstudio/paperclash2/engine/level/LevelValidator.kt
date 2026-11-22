@@ -47,8 +47,9 @@ object LevelValidator {
                 if (!spec.isBoss) issues += "boss level without a boss"
                 if (!(g.t2 < g.t3 && g.t3 <= 90f)) issues += "bad thresholds $g"
             }
+            Mode.CONQUER -> if (spec.timeLimit > 0f) issues += "journey rounds have no timer"
         }
-        if (spec.timeLimit < 60f || spec.timeLimit > 200f) issues += "time limit ${spec.timeLimit}"
+        if (g.mode != Mode.CONQUER && (spec.timeLimit < 60f || spec.timeLimit > 200f)) issues += "time limit ${spec.timeLimit}"
         if (prev != null) {
             val worldStart = (spec.number - 1) % Worlds.LEVELS_PER_WORLD == 0
             val afterBoss = prev.number % 50 == 0

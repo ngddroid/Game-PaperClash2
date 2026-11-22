@@ -54,6 +54,7 @@ import com.ngstudio.paperclash2.R
 import com.ngstudio.paperclash2.audio.Sfx
 import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.data.Settings
+import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.level.Worlds
 import com.ngstudio.paperclash2.game.Skins
 import com.ngstudio.paperclash2.ui.AppState
@@ -368,6 +369,14 @@ private fun DebugPanel(state: AppState, onClose: () -> Unit) {
                 state.save.update { Progress.unlockByAd(it, n) }
                 state.openLevel(n)
             }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Mint, dark = PC.MintDark)
+            GameButton("Current shape to 96%", {
+                state.save.update {
+                    val k = Progress.currentShape(it)
+                    it.copy(shapeProgress = it.shapeProgress + (Journey.order[k] to 96f))
+                }
+                state.toast = "Shape ${Progress.currentShape(state.data) + 1} is at 96%"
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Coral, dark = PC.CoralDark)
+            GameButton("Open all 100 shapes", { state.save.update { it.copy(adShapes = Journey.order) } }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Sky, dark = PC.SkyDark)
             GameButton("Reset daily gift & spin", { state.save.update { it.copy(daily = it.daily.copy(lastClaimDay = -1), spinDay = -1) } }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Pink, dark = PC.PinkDark)
             GameButton("Toggle FPS counter", { state.save.update { it.copy(settings = it.settings.copy(showFps = !it.settings.showFps)) } }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Grape, dark = PC.GrapeDark)
             GameButton("Replay onboarding", { onClose(); state.save.update { it.copy(onboarded = false) }; state.reset(Screen.Onboarding) }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Coral, dark = PC.CoralDark)

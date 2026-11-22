@@ -205,7 +205,8 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
     // ------------------------------------------------------------------ UI-thread API
 
     /** Home background: the engine plays itself on a small shape. */
-    fun showShowcase(look: PlayerLook, level: Int) = setScene { PlayScene(this, level, look, Boosters(), showcase = true) }
+    fun showShowcase(look: PlayerLook, level: Int, journey: Int = -1) =
+        setScene { PlayScene(this, level, look, Boosters(), showcase = true, journey = journey) }
 
     /** Shop: one plane circling over a paper pedestal. */
     fun showPreview(look: PlayerLook) = setScene { PreviewScene(this, look) }
@@ -218,6 +219,12 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
     fun startLevel(level: Int, look: PlayerLook, boosters: Boosters) {
         hud.value = HudState(level = level, phase = Phase.INTRO)
         setScene { PlayScene(this, level, look, boosters, showcase = false) }
+    }
+
+    /** A Shape Journey round on shape [k] (round number [round], [from] % already conquered). */
+    fun startJourney(k: Int, round: Int, from: Float, look: PlayerLook) {
+        hud.value = HudState(level = k + 1, phase = Phase.INTRO, conquerFrom = from, conquerTotal = from)
+        setScene { PlayScene(this, k + 1, look, Boosters(), showcase = false, journey = k, round = round, conquerFrom = from) }
     }
 
     /** Nothing rendered (full-screen menus): saves battery. */
@@ -253,6 +260,8 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
         }
     }
     fun finishLevel() = post { play?.finish() }
+    /** Ends a Shape Journey round and keeps what it gained. */
+    fun bankRound() = post { play?.bank() }
     fun useInk() = post { play?.ink() }
     fun revive() = post { play?.revive() }
     fun giveUp() = post { play?.giveUp() }

@@ -54,4 +54,22 @@ object Simulator {
         val r = s.result!!
         return Outcome(r.won, r.stars, r.time, r.percent, r.reason, popped, r.cause, r.hunted)
     }
+
+    /** One journey round (no timer) on shape [k] with [from]% already conquered; returns the land gained (%). */
+    fun journeyRound(k: Int, round: Int, from: Float, pilot: BotProfile, seed: Long, maxSeconds: Float = 240f): Float {
+        val spec = com.ngstudio.paperclash2.engine.level.Journey.spec(k, round)
+        val s = GameSession(spec, com.ngstudio.paperclash2.engine.level.Journey.planet(spec), "Pilot", 0, Boosters(), seed, from)
+        s.enableAutopilot(pilot)
+        s.begin()
+        val maxTicks = (maxSeconds / GameSession.STEP).toInt()
+        var ticks = 0
+        while (s.state == GameSession.State.PLAYING) {
+            s.step(GameSession.STEP)
+            s.events.clear()
+            if (++ticks > maxTicks) break
+        }
+        if (s.state == GameSession.State.DOWN) s.giveUp()
+        if (s.state != GameSession.State.ENDED) s.abort()
+        return s.result!!.gained
+    }
 }

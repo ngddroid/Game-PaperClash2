@@ -16,14 +16,26 @@ sealed interface Screen {
     data object Splash : Screen
     data object Onboarding : Screen
     data object Main : Screen
-    data class Game(val level: Int, val boosters: Boosters, val nonce: Long = System.nanoTime()) : Screen
+    /**
+     * A level, or with [journey] >= 0 a Shape Journey round on that shape: its [round] number and
+     * how much of the shape was already conquered ([from] %).
+     */
+    data class Game(
+        val level: Int,
+        val boosters: Boosters,
+        val nonce: Long = System.nanoTime(),
+        val journey: Int = -1,
+        val round: Int = 0,
+        val from: Float = 0f,
+    ) : Screen
     data object Settings : Screen
     data class Legal(val page: String) : Screen
     data object Profile : Screen
     data object HowToPlay : Screen
 }
 
-enum class Tab { SHOP, LEVELS, HOME, ALBUM, QUESTS }
+/** Dock order follows the game's priorities: Shapes, Levels, Home, Shop, Quests. */
+enum class Tab { SHAPES, LEVELS, HOME, SHOP, QUESTS }
 
 /** Navigation and transient UI state (single activity, survives configuration changes). */
 class AppState(val app: PaperClashApp, val controller: GameController) {
@@ -34,6 +46,8 @@ class AppState(val app: PaperClashApp, val controller: GameController) {
 
     var levelSheet by mutableStateOf<Int?>(null)
     var unlockFor by mutableStateOf<Int?>(null)
+    /** Journey shape whose "locked" dialog is open. */
+    var unlockShape by mutableStateOf<Int?>(null)
     var dailyOpen by mutableStateOf(false)
     var spinOpen by mutableStateOf(false)
     var exitAsk by mutableStateOf(false)
@@ -67,6 +81,19 @@ class AppState(val app: PaperClashApp, val controller: GameController) {
         levelSheet = null
         unlockFor = null
         reset(Screen.Game(level, boosters))
+    }
+
+    /** Plays a Shape Journey round on shape [k] (it must be open). */
+    fun playShape(k: Int) {
+        unlockShape = null
+        val d = data
+        save.update { it.copy(journeyShape = k) }
+        reset(Screen.Game(k + 1, Boosters(), journey = k, round = Progress.roundOf(d, k), from = Progress.shapePercent(d, k)))
+    }
+
+    /** Taps on a shape card: open shapes play, locked ones explain how to open them. */
+    fun openShape(k: Int) {
+        if (Progress.isShapeUnlocked(data, k)) playShape(k) else unlockShape = k
     }
 
     fun openLevel(level: Int) {

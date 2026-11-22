@@ -64,6 +64,7 @@ import com.ngstudio.paperclash2.data.Achievements
 import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.data.Quests
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
+import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
 import com.ngstudio.paperclash2.engine.surface.SolidCategory
@@ -72,7 +73,6 @@ import com.ngstudio.paperclash2.ui.AppState
 import com.ngstudio.paperclash2.ui.LocalFx
 import com.ngstudio.paperclash2.ui.Screen
 import com.ngstudio.paperclash2.ui.Tab
-import com.ngstudio.paperclash2.ui.album.AlbumTab
 import com.ngstudio.paperclash2.ui.components.CoinPill
 import com.ngstudio.paperclash2.ui.components.GameButton
 import com.ngstudio.paperclash2.ui.components.OutlinedText
@@ -103,9 +103,9 @@ fun MainScreen(state: AppState) {
         ) { tab ->
             when (tab) {
                 Tab.HOME -> HomeTab(state)
+                Tab.SHAPES -> com.ngstudio.paperclash2.ui.shapes.ShapesTab(state)
                 Tab.LEVELS -> LevelsTab(state)
                 Tab.SHOP -> ShopTab(state)
-                Tab.ALBUM -> AlbumTab(state)
                 Tab.QUESTS -> QuestsTab(state)
             }
         }
@@ -132,7 +132,7 @@ fun MainScreen(state: AppState) {
 private fun Dock(state: AppState, modifier: Modifier) {
     val save by state.save.state.collectAsState()
     val questBadge = Quests.claimable(save) + Achievements.claimable(save) + (if (Progress.dailyAvailable(save)) 1 else 0)
-    val albumBadge = SolidCategory.entries.count { Progress.pageComplete(save, it) && it.name !in save.albumPagesClaimed }
+
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
             Modifier
@@ -144,10 +144,10 @@ private fun Dock(state: AppState, modifier: Modifier) {
                 .border(2.dp, Color(0xFFEADFC8), RoundedCornerShape(26.dp)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DockItem(state, Tab.SHOP, R.drawable.ic_nav_shop, "Shop", 0, Modifier.weight(1f))
+            DockItem(state, Tab.SHAPES, R.drawable.ic_nav_album, "Shapes", 0, Modifier.weight(1f))
             DockItem(state, Tab.LEVELS, R.drawable.ic_nav_levels, "Levels", 0, Modifier.weight(1f))
             Spacer(Modifier.weight(1.1f))
-            DockItem(state, Tab.ALBUM, R.drawable.ic_nav_album, "Album", albumBadge, Modifier.weight(1f))
+            DockItem(state, Tab.SHOP, R.drawable.ic_nav_shop, "Shop", 0, Modifier.weight(1f))
             DockItem(state, Tab.QUESTS, R.drawable.ic_nav_quests, "Quests", questBadge, Modifier.weight(1f))
         }
         HomeBubble(state, Modifier.offset(y = (-22).dp))
@@ -249,29 +249,37 @@ fun HomeTab(state: AppState) {
                 Spacer(Modifier.weight(1f))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
                     SideButton(R.drawable.ic_nav_quests, "Quests", Quests.claimable(save)) { state.tab = Tab.QUESTS }
-                    SideButton(R.drawable.ic_sticker, "${save.album.size}/${SolidLibrary.all.size}", 0) { state.tab = Tab.ALBUM }
+                    SideButton(R.drawable.ic_sticker, "${Progress.shapesConquered(save)}/${Journey.count}", 0) { state.tab = Tab.SHAPES }
                 }
             }
             Spacer(Modifier.weight(1f))
-            // level card
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val world = Worlds.worldOf(level)
-                Text("WORLD $world · ${Worlds.name(world).uppercase()}", style = Type.small.copy(color = PC.InkSoft, letterSpacing = 1.sp))
+            // the Shape Journey first: the current shape, how much of it is yours, PLAY
+            val k = Progress.currentShape(save)
+            val shape = Journey.shapeAt(k)
+            val pct = Progress.shapePercent(save, k)
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("SHAPE ${k + 1} OF ${Journey.count}", style = Type.small.copy(color = PC.InkSoft, letterSpacing = 1.sp))
                 VSpace(2.dp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedText("LEVEL $level", Type.hero.copy(color = Color.White), outline = PC.Ink, width = 11f)
-                    if (spec.mode != Mode.CLAIM) {
-                        Spacer(Modifier.width(8.dp))
-                        Image(painterResource(modeIcon(spec.mode)), spec.mode.title, Modifier.size(40.dp))
-                    }
+                OutlinedText(shape.name.uppercase(), Type.hero.copy(color = Color.White), outline = PC.Ink, width = 11f)
+                Row(Modifier.widthIn(max = 300.dp).fillMaxWidth(0.72f), verticalAlignment = Alignment.CenterVertically) {
+                    ProgressStrip(pct / 100f, Modifier.weight(1f), color = PC.Coral, height = 14.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (pct >= 100f) "Conquered" else "${pct.toInt()}%", style = Type.label.copy(color = PC.Ink))
                 }
-                Text(spec.goal.summary(), style = Type.label.copy(color = PC.InkSoft), textAlign = TextAlign.Center)
-                VSpace(12.dp)
+                VSpace(10.dp)
                 GameButton(
-                    "PLAY", { state.openLevel(level) },
+                    "PLAY", { state.playShape(k) },
                     Modifier.widthIn(max = 320.dp).fillMaxWidth(0.78f),
-                    height = 68.dp, icon = R.drawable.ic_play, pulse = true,
+                    height = 66.dp, icon = R.drawable.ic_play, pulse = true,
                     color = PC.Mint, dark = PC.MintDark, style = Type.button.copy(fontSize = 28.sp),
+                )
+                VSpace(8.dp)
+                // second: the level ladder
+                GameButton(
+                    "LEVEL $level", { state.openLevel(level) },
+                    Modifier.widthIn(max = 240.dp).fillMaxWidth(0.58f),
+                    height = 46.dp, icon = modeIcon(spec.mode),
+                    color = PC.Sky, dark = PC.SkyDark, style = Type.button.copy(fontSize = 18.sp),
                 )
             }
         }

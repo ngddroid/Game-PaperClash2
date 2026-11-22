@@ -85,6 +85,7 @@ import com.ngstudio.paperclash2.audio.Sfx
 import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.data.Quests
 import com.ngstudio.paperclash2.engine.level.Hints
+import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.surface.SolidLibrary
@@ -119,7 +120,8 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
     val fx = LocalFx.current
     val hud by c.hud.collectAsState()
     val save by state.save.state.collectAsState()
-    val spec = remember(screen.level) { LevelGenerator.spec(screen.level) }
+    val journey = screen.journey
+    val spec = remember(screen) { if (journey >= 0) Journey.spec(journey, screen.round) else LevelGenerator.spec(screen.level) }
     var paused by remember { mutableStateOf(false) }
     var down by remember { mutableStateOf<GameEvent.HumanDown?>(null) }
     var result by remember { mutableStateOf<ResultInfo?>(null) }
@@ -163,13 +165,18 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
                 is GameEvent.Ended -> {
                     down = null
                     val secs = (System.currentTimeMillis() - startMs) / 1000f
-                    val (newSave, reward) = Progress.applyResult(state.data, spec, e.result, secs)
+                    var jr: com.ngstudio.paperclash2.data.JourneyReward? = null
+                    val (newSave, reward) = if (journey >= 0) {
+                        val (sj, r) = Progress.applyJourney(state.data, journey, spec, e.result, secs)
+                        jr = r
+                        sj to com.ngstudio.paperclash2.data.LevelReward(r.coins, r.coins, 0, 0, 0, 0, false, null, 0, r.nextShape != null)
+                    } else Progress.applyResult(state.data, spec, e.result, secs)
                     var s2 = Quests.addMinutes(newSave, (secs / 60f).toInt().coerceAtLeast(if (secs > 30) 1 else 0))
                     s2 = Quests.addPowerUps(s2, picked)
                     s2 = s2.copy(stats = s2.stats.copy(powerUps = s2.stats.powerUps + picked))
                     state.save.update { s2 }
                     delay(if (e.result.won) 1300 else 900)
-                    result = ResultInfo(screen.level, e.result, reward, e.shapeId, e.shareMap)
+                    result = ResultInfo(screen.level, e.result, reward, e.shapeId, e.shareMap, jr)
                 }
             }
         }
@@ -239,8 +246,10 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
                 GoalPanel(hud, Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    TimerPill(hud)
-                    VSpace(8.dp)
+                    if (hud.timeLimit > 0f) {
+                        TimerPill(hud)
+                        VSpace(8.dp)
+                    }
                     Leaderboard(hud)
                 }
             }
@@ -248,7 +257,8 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
         }
 
         if (result == null) BottomBar(state, hud, save.settings.leftHanded)
-        IntroCard(hud, spec.number, spec.shapeId, spec.goal.summary())
+        IntroCard(hud, if (journey >= 0) "SHAPE ${journey + 1}" else "LEVEL ${spec.number}", spec.shapeId,
+            if (journey >= 0) String.format("%.0f%% conquered · every round adds up", screen.from) else spec.goal.summary())
         Hint(hud, spec.hints, steered, everOutside, goTime)
         BannerText(banner)
 
@@ -257,11 +267,15 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
             c.setPaused(false)
         }, onRestart = {
             paused = false
-            state.play(screen.level, com.ngstudio.paperclash2.engine.game.Boosters())
+            if (journey >= 0) state.playShape(journey) else state.play(screen.level, com.ngstudio.paperclash2.engine.game.Boosters())
         }, onQuit = {
             paused = false
             state.reset(Screen.Main)
-        })
+        }, onBank = if (journey >= 0) ({
+            paused = false
+            c.setPaused(false)
+            c.bankRound()
+        }) else null)
         down?.let { DownDialog(state, it) }
         result?.let { ResultScreen(state, it) }
     }
@@ -366,16 +380,19 @@ private fun GoalPanel(hud: HudState, modifier: Modifier) {
             Mode.KNOCKOUT -> Triple(hud.snips.toFloat(), hud.goalCount.toFloat(), "Snips ${hud.snips}/${hud.goalCount}")
             Mode.DOMINATE -> Triple(hud.percent, hud.t3 * 1.1f, "#${hud.rank}  ${String.format("%.1f%%", hud.percent)}")
             Mode.BOSS -> Triple(hud.bestPercent, hud.t3 * 1.1f, if (hud.bossPopped) String.format("Boss ✓  %.1f%%", hud.percent) else "Snip the boss!")
+            Mode.CONQUER -> Triple(hud.conquerTotal, 100f, String.format("%.1f%%", hud.conquerTotal))
         }
+        val compact = hud.mode == Mode.CONQUER
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(modeIcon(hud.mode)), null, Modifier.size(26.dp))
-            Spacer(Modifier.width(4.dp))
-            OutlinedText(label, Type.number.copy(color = Color.White, fontSize = 20.sp), outline = Color(hud.myColor).darken(0.35f), width = 7f)
+            Image(painterResource(modeIcon(hud.mode)), null, Modifier.size(if (compact) 20.dp else 26.dp))
+            Spacer(Modifier.width(if (compact) 2.dp else 4.dp))
+            OutlinedText(label, Type.number.copy(color = Color.White, fontSize = if (compact) 18.sp else 20.sp),
+                outline = Color(hud.myColor).darken(0.35f), width = 7f, singleLine = compact)
         }
         val ticks = when (hud.mode) {
             Mode.CLAIM, Mode.SURVIVE, Mode.COIN_RUSH -> listOf(hud.t1, hud.t2, hud.t3)
             Mode.DOMINATE, Mode.BOSS -> listOf(hud.t2, hud.t3)
-            Mode.KNOCKOUT -> emptyList()
+            Mode.KNOCKOUT, Mode.CONQUER -> emptyList()
         }
         val frac by animateFloatAsState((value / max.coerceAtLeast(0.01f)).coerceIn(0f, 1f), tween(300), label = "goal")
         Canvas(Modifier.fillMaxWidth().height(16.dp).padding(top = 4.dp)) {
@@ -392,6 +409,11 @@ private fun GoalPanel(hud: HudState, modifier: Modifier) {
             }
         }
         if (hud.stars > 0 || hud.previewStars > 0) StarRow(maxOf(hud.stars, hud.previewStars), size = 14.dp, spacing = 0.dp)
+        if (hud.mode == Mode.CONQUER) {
+            val gain = (hud.conquerTotal - hud.conquerFrom).coerceAtLeast(0f)
+            Text(String.format("+%.1f%%", gain), style = Type.label.copy(fontSize = 13.sp, color = if (gain > 0f) PC.MintDark else PC.InkSoft), maxLines = 1)
+            Text("this round", style = Type.small.copy(fontSize = 10.sp, color = PC.InkSoft), maxLines = 1)
+        }
     }
 }
 
@@ -592,12 +614,12 @@ private fun InkButton(ink: Float, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun IntroCard(hud: HudState, level: Int, shapeId: String, goal: String) {
+private fun IntroCard(hud: HudState, title: String, shapeId: String, goal: String) {
     val visible = hud.phase == Phase.INTRO || hud.phase == Phase.COUNTDOWN
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(visible, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 1.2f)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = (-90).dp)) {
-                OutlinedText("LEVEL $level", Type.hero.copy(color = Color.White), outline = PC.Ink, width = 11f)
+                OutlinedText(title, Type.hero.copy(color = Color.White), outline = PC.Ink, width = 11f)
                 Text(SolidLibrary.byId(shapeId).name, style = Type.heading.copy(color = Color.White), modifier = Modifier
                     .clip(RoundedCornerShape(50)).background(PC.Ink.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 2.dp))
                 VSpace(6.dp)

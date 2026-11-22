@@ -49,6 +49,9 @@ data class HudState(
     val captures: Int = 0,
     val myColor: Int = 0,
     val fps: Int = 0,
+    /** Shape Journey: the shape's conquered % before this round, and with this round so far. */
+    val conquerFrom: Float = 0f,
+    val conquerTotal: Float = 0f,
 )
 
 /** One-off things the HUD reacts to (popups, banners, dialogs). */

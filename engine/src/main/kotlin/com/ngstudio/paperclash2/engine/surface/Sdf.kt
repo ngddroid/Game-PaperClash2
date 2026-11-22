@@ -97,6 +97,16 @@ object Sdf {
         if (dy > 0f) len(max(dr, 0f), dy) - round else max(dr, dy) - round
     }
 
+    /** A rounded tetrahedron (approximate distance). */
+    fun tetra(s: Float, round: Float) = Sdf3 { x, y, z ->
+        (maxOf(maxOf(-x - y - z, x + y - z), maxOf(-x + y + z, x - y + z)) - s) * 0.57735f - round
+    }
+
+    /** Cuts [base] flat below height [y0] (a dome on a flat floor). */
+    fun floor(base: Sdf3, y0: Float) = Sdf3 { x, y, z -> max(base.d(x, y, z), y0 - y) }
+
+    fun translate(s: Sdf3, tx: Float, ty: Float, tz: Float) = Sdf3 { x, y, z -> s.d(x - tx, y - ty, z - tz) }
+
     fun union(vararg s: Sdf3) = Sdf3 { x, y, z ->
         var d = Float.MAX_VALUE
         for (e in s) d = min(d, e.d(x, y, z))

@@ -11,6 +11,8 @@ enum class Mode(val title: String) {
     DOMINATE("Dominate"),
     SURVIVE("Survive"),
     BOSS("Boss"),
+    /** Shape journey: no timer; land gained in a round adds up on the shape until it is conquered (100%). */
+    CONQUER("Conquer"),
 }
 
 /**
@@ -29,6 +31,7 @@ data class Goal(val mode: Mode, val t1: Float, val t2: Float, val t3: Float, val
         Mode.DOMINATE -> "Be #1 when time runs out"
         Mode.SURVIVE -> "Stay alive holding ${t1.toInt()}%"
         Mode.BOSS -> "Snip the Boss plane"
+        Mode.CONQUER -> "Paint it all: every round adds up"
     }
 
     /** Text for the three star rows on the level sheet. */
@@ -38,6 +41,7 @@ data class Goal(val mode: Mode, val t1: Float, val t2: Float, val t3: Float, val
         Mode.KNOCKOUT -> listOf("$count snips", "with ${(t2 * 100).toInt()}% time left", "with ${(t3 * 100).toInt()}% time left")
         Mode.DOMINATE -> listOf("Rank #1", "#1 and ${t2.toInt()}%", "#1 and ${t3.toInt()}%")
         Mode.BOSS -> listOf("Boss snipped", "+ ${t2.toInt()}% land", "+ ${t3.toInt()}% land")
+        Mode.CONQUER -> listOf("100% conquered", "", "")
     }
 
     /** Whether the player may bank the win with FINISH once one star is earned. */

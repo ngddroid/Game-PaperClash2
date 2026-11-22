@@ -82,13 +82,14 @@ fun PaperClashRoot(state: AppState) {
                     when (val s = state.screen) {
                         is Screen.Main -> {
                             when (state.tab) {
-                                Tab.HOME -> c.showShowcase(state.look(), Progress.currentLevel(state.data))
+                                Tab.HOME -> c.showShowcase(state.look(), Progress.currentLevel(state.data), Progress.currentShape(state.data))
                                 Tab.SHOP -> c.showPreview(state.look())
                                 else -> c.showNothing()
                             }
                             state.app.audio.playMenu()
                         }
-                        is Screen.Game -> c.startLevel(s.level, state.look(), s.boosters)
+                        is Screen.Game -> if (s.journey >= 0) c.startJourney(s.journey, s.round, s.from, state.look())
+                            else c.startLevel(s.level, state.look(), s.boosters)
                         is Screen.Splash, is Screen.Onboarding -> {
                             c.showNothing()
                             state.app.audio.playMenu()
@@ -101,7 +102,7 @@ fun PaperClashRoot(state: AppState) {
 
                 // A full-screen dialog over the live Home showcase: hold the background still.
                 val homeDialog = state.screen is Screen.Main && state.tab == Tab.HOME &&
-                    (state.levelSheet != null || state.unlockFor != null || state.dailyOpen || state.spinOpen || state.exitAsk)
+                    (state.levelSheet != null || state.unlockFor != null || state.unlockShape != null || state.dailyOpen || state.spinOpen || state.exitAsk)
                 LaunchedEffect(homeDialog) { state.controller.freezeBackground(homeDialog) }
 
                 AnimatedContent(
@@ -130,6 +131,7 @@ fun PaperClashRoot(state: AppState) {
                 // dialogs shared by several screens
                 state.levelSheet?.let { LevelSheet(state, it) }
                 state.unlockFor?.let { UnlockDialog(state, it) }
+                state.unlockShape?.let { com.ngstudio.paperclash2.ui.shapes.ShapeUnlockDialog(state, it) }
                 if (state.dailyOpen) DailyGiftDialog(state)
                 if (state.spinOpen) SpinDialog(state)
                 if (state.exitAsk) ExitDialog(state)
@@ -141,6 +143,7 @@ fun PaperClashRoot(state: AppState) {
                         when {
                             state.levelSheet != null -> state.levelSheet = null
                             state.unlockFor != null -> state.unlockFor = null
+                            state.unlockShape != null -> state.unlockShape = null
                             state.dailyOpen -> state.dailyOpen = false
                             state.spinOpen -> state.spinOpen = false
                             state.tab != Tab.HOME -> state.tab = Tab.HOME

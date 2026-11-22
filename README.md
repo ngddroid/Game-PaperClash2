@@ -4,16 +4,23 @@ An original territory-capture game for Android by NG Studio.
 
 You fly a paper plane over the whole surface of a 3D object. Leave your land and a ribbon trails behind you. Fly back in, and everything your loop cuts off becomes yours. Snip a rival's ribbon to pop them, and keep your own ribbon safe.
 
-Every level is played on a 3D object: a puffy cube, a duck, a ringed planet, a cupcake, a robot and 42 more. There are 5000 levels across 100 worlds.
+Everything is played on a 3D object: a puffy cube, a duck, a ringed planet, a cupcake, a robot and 95 more.
+
+The game has three parts, in this order of importance:
+
+1. **Shape Journey** (the main mode): 100 shapes that open one by one. Rounds have no timer, and the land you gain in each round adds up on that shape. At 100% the shape is conquered, you get a coin bonus and the next shape opens.
+2. **Levels:** 5000 levels across 100 worlds, with goals, timers and stars.
+3. **Shop:** planes, ribbons, boosters and 12 playground themes, bought with the coins you earn.
 
 ## Features
 
+- **Shape Journey:** 100 shapes, from soft and easy (a puffy cube, a bubble) to spiky and crowded. Rivals, power-ups and scissor hazards arrive as you go. The Shapes tab is the journey map: conquered shapes wear a crown, the next ones are silhouettes. Leaving a round from the pause menu keeps what you gained.
 - **5000 deterministic levels.** Levels 1–10 are handcrafted so a new player wins them. A headless simulator checks that a novice wins levels 1–5 at least 97% of the time and levels 6–10 at least 92%. After that the difficulty rises slowly in a saw-tooth curve, with a boss level every 50.
-- **Six modes:** Claim, Coin Rush, Knockout, Dominate, Survive and Boss.
+- **Seven modes:** Conquer (the journey), Claim, Coin Rush, Knockout, Dominate, Survive and Boss.
 - **Pickups and hazards:** power-ups (speed, shield, bomb, freeze, star) and scissor hazards.
 - **Rival AI** with distinct personalities: passive, timid, builder, hunter, trickster, and two bosses. Early rivals play gently.
 - **A real 3D playground (custom OpenGL ES 3.0 renderer):**
-  - 47 closed 3D objects built from signed-distance shapes, with ornaments (eyes, beaks, stems, a planet's ring). You fly all the way round them; there are no walls.
+  - 100 closed 3D objects built from signed-distance shapes, with ornaments (eyes, beaks, stems, a planet's ring). You fly all the way round them; there are no walls.
   - Thick, glossy paint baked on the GPU and seamless across the object, with patterns and a capture wave; raised ribbons in 12 styles.
   - Origami planes with ink outlines that bank and follow the surface; a camera that rides above you without spinning; a mini globe in the HUD; themed skies.
   - It runs at 60 fps on a Realme RMX5313 with 8 planes.
@@ -21,7 +28,7 @@ Every level is played on a 3D object: a puffy cube, a duck, a ringed planet, a c
 - **Meta game:**
   - 48 plane skins, 12 ribbon styles and boosters.
   - Daily gift, lucky spin, quests and achievements.
-  - A sticker album with 47 objects, the Star Road chest track, and shareable result cards (a 3D snapshot of your painted object).
+  - The Star Road chest track, and shareable result cards (a 3D snapshot of your painted object).
 - **App screens:**
   - Splash; onboarding with no Skip button; a home screen with a live 3D showcase and a five-tab dock.
   - Settings with sound, music, vibration, graphics quality, reduce motion, colour-assist patterns, controls and a left-handed mode.
@@ -36,7 +43,7 @@ Requirements: Android Studio (or a JDK 21 install) and the Android SDK (compile 
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"   # macOS + Android Studio
 ./gradlew :app:assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease    # app/build/outputs/apk/release/app-release.apk (R8)
-./gradlew :engine:test            # rules, all 5000 levels, balance gate
+./gradlew :engine:test            # rules, all 5000 levels, the 100-shape journey, balance gate
 ```
 
 Release builds are signed with the debug key until you add `keystore.properties` in the project root. The file is git-ignored:
@@ -52,10 +59,11 @@ keyPassword=…
 
 | | Debug | Release |
 |---|---|---|
-| Unlocked at start | Level 1 only | Level 1 only |
+| Unlocked at start | Shape 1 and level 1 only | Shape 1 and level 1 only |
+| Tapping a locked shape | Test rewarded-ad dialog; watching opens the shape | "Conquer the shape before it" and a button to play it |
 | Tapping a locked level | Test rewarded-ad dialog; watching unlocks the level | "Beat level N first" |
 | Ad buttons (revive, double coins, extra spin, quest reroll, skin unlock) | A fake ad screen | Hidden until a real ad network is added |
-| Developer panel (Settings) | Coins, unlock all, jump to a level, reset daily, FPS counter, replay onboarding | Stripped by R8 |
+| Developer panel (Settings) | Coins, unlock all, jump to a level, current shape to 96%, open all shapes, reset daily, FPS counter, replay onboarding | Stripped by R8 |
 
 ## Project layout
 

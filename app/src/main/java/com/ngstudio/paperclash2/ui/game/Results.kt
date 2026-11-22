@@ -70,6 +70,7 @@ import com.ngstudio.paperclash2.ui.LocalFx
 import com.ngstudio.paperclash2.ui.Screen
 import com.ngstudio.paperclash2.ui.art.ShapeThumb
 import com.ngstudio.paperclash2.ui.components.ConfettiRain
+import com.ngstudio.paperclash2.ui.components.darken
 import com.ngstudio.paperclash2.ui.components.GameButton
 import com.ngstudio.paperclash2.ui.components.GameDialog
 import com.ngstudio.paperclash2.ui.components.GameToggle
@@ -87,10 +88,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class ResultInfo(val level: Int, val result: SessionResult, val reward: LevelReward, val shapeId: String, val map: Bitmap?)
+class ResultInfo(
+    val level: Int,
+    val result: SessionResult,
+    val reward: LevelReward,
+    val shapeId: String,
+    val map: Bitmap?,
+    /** Set for a Shape Journey round. */
+    val journey: com.ngstudio.paperclash2.data.JourneyReward? = null,
+) {
+    /** "Level 12" or "Shape 12" for titles and the share card. */
+    val title: String get() = if (journey != null) "Shape ${journey.shape + 1}" else "Level $level"
+}
 
 @Composable
-fun PauseDialog(state: AppState, onResume: () -> Unit, onRestart: () -> Unit, onQuit: () -> Unit) {
+fun PauseDialog(state: AppState, onResume: () -> Unit, onRestart: () -> Unit, onQuit: () -> Unit, onBank: (() -> Unit)? = null) {
     val save by state.save.state.collectAsState()
     GameDialog(onDismiss = onResume, tape = PC.Sky) {
         OutlinedText("PAUSED", Type.title.copy(color = Color.White), Modifier.align(Alignment.CenterHorizontally), outline = PC.Ink, width = 9f)
@@ -118,7 +130,13 @@ fun PauseDialog(state: AppState, onResume: () -> Unit, onRestart: () -> Unit, on
         VSpace(14.dp)
         GameButton("RESUME", onResume, Modifier.fillMaxWidth(), color = PC.Mint, dark = PC.MintDark, icon = R.drawable.ic_play)
         VSpace(8.dp)
-        Row {
+        if (onBank != null) {
+            // A Shape Journey round: leaving keeps the land you gained, so there is one way out.
+            GameButton("END ROUND", onBank, Modifier.fillMaxWidth(), color = PC.Sky, dark = PC.SkyDark, height = 48.dp,
+                style = Type.button.copy(fontSize = 16.sp), sound = Sfx.UI_BACK)
+            VSpace(4.dp)
+            Text("The land you gained this round is kept.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        } else Row {
             GameButton("RESTART", onRestart, Modifier.weight(1f), color = PC.Sky, dark = PC.SkyDark, height = 48.dp, style = Type.button.copy(fontSize = 16.sp))
             Spacer(Modifier.width(8.dp))
             GameButton("QUIT", onQuit, Modifier.weight(1f), height = 48.dp, style = Type.button.copy(fontSize = 16.sp), sound = Sfx.UI_BACK)
@@ -167,6 +185,10 @@ fun DownDialog(state: AppState, e: GameEvent.HumanDown) {
 /** Win / lose results with star pops, coin count-up, sticker reveal and next steps. */
 @Composable
 fun ResultScreen(state: AppState, info: ResultInfo) {
+    info.journey?.let {
+        JourneyResult(state, info, it)
+        return
+    }
     val fx = LocalFx.current
     val r = info.result
     val reward = info.reward
@@ -307,7 +329,7 @@ fun ResultScreen(state: AppState, info: ResultInfo) {
                             val i = Intent(Intent.ACTION_SEND).apply {
                                 type = "image/png"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_TEXT, "I folded Level ${info.level} into my colour in Paper Clash 2!")
+                                putExtra(Intent.EXTRA_TEXT, "I painted ${info.title} in my colour in Paper Clash 2!")
                                 // ClipData carries the read grant to the chooser too, so it can show the preview
                                 clipData = android.content.ClipData.newRawUri("Paper Clash 2", uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -316,6 +338,175 @@ fun ResultScreen(state: AppState, info: ResultInfo) {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(chooser)
+                        }
+                    }
+                }, Modifier.weight(1f), color = PC.Grape, dark = PC.GrapeDark, icon = R.drawable.ic_share, height = 52.dp)
+            }
+            VSpace(40.dp)
+        }
+    }
+}
+
+/** Results of a Shape Journey round: the shape's bar fills by this round's land, then coins. */
+@Composable
+private fun JourneyResult(state: AppState, info: ResultInfo, jr: com.ngstudio.paperclash2.data.JourneyReward) {
+    val fx = LocalFx.current
+    val r = info.result
+    val def = com.ngstudio.paperclash2.engine.level.Journey.shapeAt(jr.shape)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var shown by remember { mutableStateOf(jr.from) }
+    var coinsShown by remember { mutableIntStateOf(0) }
+    var doubled by remember { mutableStateOf(false) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 320f))
+        val steps = 30
+        for (i in 1..steps) {
+            shown = jr.from + (jr.to - jr.from) * i / steps
+            if (i % 4 == 0) fx.play(Sfx.COIN_COUNT)
+            delay(30)
+        }
+        if (jr.conquered) {
+            fx.play(Sfx.REWARD_BIG)
+            fx.haptics.heavy()
+        }
+        delay(200)
+        for (k in 1..20) {
+            coinsShown = jr.coins * k / 20
+            if (k % 2 == 0) fx.play(Sfx.COIN_COUNT)
+            delay(30)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(PC.Cream.copy(alpha = 0.72f * appear.value.coerceIn(0f, 1f)))) {
+        if (jr.conquered) ConfettiRain()
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            VSpace(28.dp)
+            val title = when {
+                jr.conquered -> "CONQUERED!"
+                r.cause != null -> "POPPED!"
+                else -> "ROUND OVER"
+            }
+            RibbonBanner(title, Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer {
+                scaleX = appear.value
+                scaleY = appear.value
+            }, color = if (jr.conquered) PC.Mint else PC.Coral, height = 74.dp)
+            VSpace(12.dp)
+            PaperCard(Modifier.widthIn(max = 420.dp).fillMaxWidth(), tape = if (jr.conquered) PC.Sun else PC.Sky) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(96.dp).clip(RoundedCornerShape(18.dp)).background(if (jr.conquered) Color(0xFFFFF1C2) else PC.Cream),
+                        contentAlignment = Alignment.Center) {
+                        val map = info.map
+                        if (jr.conquered) {
+                            // a round only paints part of the board, so the trophy is the whole object
+                            ShapeThumb(null, def.id, PC.Sun, 80.dp)
+                            Image(painterResource(R.drawable.ic_crown), "Conquered", Modifier.size(30.dp).align(Alignment.TopEnd).padding(2.dp))
+                        } else if (map != null) {
+                            val img = remember(map) { map.asImageBitmap() }
+                            Image(img, null, Modifier.size(90.dp), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+                        } else ShapeThumb(null, def.id, PC.Sky, 80.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${info.title} · ${def.name}", style = Type.label)
+                        VSpace(2.dp)
+                        OutlinedText(String.format("+%.1f%%", jr.gained), Type.title.copy(color = Color.White, fontSize = 28.sp), outline = PC.Coral.darken(0.3f), width = 8f)
+                        Text("land this round", style = Type.small)
+                        if (r.snips > 0) Stat(R.drawable.ic_scissors, "Snips", r.snips.toString())
+                        if (r.maxCombo > 1) Stat(R.drawable.ic_pop, "Best combo", "x${r.maxCombo}")
+                    }
+                }
+                VSpace(10.dp)
+                ProgressStrip(shown / 100f, Modifier.fillMaxWidth(), color = if (jr.conquered) PC.Sun else PC.Coral, height = 18.dp)
+                Text(if (shown >= 100f) "${def.name} is all yours!" else String.format("%.0f%% of %s conquered", shown, def.name),
+                    style = Type.label.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp))
+                r.killerName?.let { if (!jr.conquered) Text("Popped by $it", style = Type.small) }
+                VSpace(12.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_coins_stack), null, Modifier.size(44.dp))
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedText("+${coinsShown * (if (doubled) 2 else 1)}", Type.title.copy(color = PC.Sun), outline = PC.Ink, width = 9f)
+                }
+                if (state.app.ads.rewardedAvailable && !doubled && jr.coins > 0) {
+                    VSpace(6.dp)
+                    GameButton("DOUBLE COINS", {
+                        state.app.ads.showRewarded(Placements.DOUBLE_COINS) { ok ->
+                            if (ok) {
+                                doubled = true
+                                state.save.update { it.copy(coins = it.coins + jr.coins) }
+                                fx.play(Sfx.REWARD_BIG)
+                            }
+                        }
+                    }, Modifier.fillMaxWidth(), color = PC.Grape, dark = PC.GrapeDark, icon = R.drawable.ic_ad, height = 46.dp, style = Type.button.copy(fontSize = 16.sp))
+                }
+            }
+            val next = jr.nextShape
+            val upNext = jr.shape + 1
+            if (!jr.conquered && upNext < com.ngstudio.paperclash2.engine.level.Journey.count && !Progress.isShapeUnlocked(state.data, upNext)) {
+                // the locked shape this one opens: a reason to go one more round
+                VSpace(12.dp)
+                val nd = com.ngstudio.paperclash2.engine.level.Journey.shapeAt(upNext)
+                PaperCard(Modifier.widthIn(max = 420.dp).fillMaxWidth(), tape = PC.Sky) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFEFE7D6)), contentAlignment = Alignment.Center) {
+                            ShapeThumb(null, nd.id, Color(0xFFC9C0AE), 56.dp, locked = true)
+                            Image(painterResource(R.drawable.ic_lock), null, Modifier.size(22.dp).align(Alignment.TopEnd))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Up next: Shape ${upNext + 1}", style = Type.label)
+                            Text(String.format("Paint %.0f%% more of %s to open it.", (100f - jr.to).coerceAtLeast(1f), def.name), style = Type.small)
+                        }
+                    }
+                }
+            }
+            if (jr.conquered && next != null) {
+                VSpace(12.dp)
+                val nd = com.ngstudio.paperclash2.engine.level.Journey.shapeAt(next)
+                PaperCard(Modifier.widthIn(max = 420.dp).fillMaxWidth(), tape = PC.Pink) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(70.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF1C2)), contentAlignment = Alignment.Center) {
+                            ShapeThumb(null, nd.id, PC.Coral, 62.dp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("New shape unlocked!", style = Type.heading)
+                            Text("Shape ${next + 1}: ${nd.name}. Conquest bonus +${jr.conquerBonus} coins.", style = Type.small)
+                        }
+                    }
+                }
+            }
+            VSpace(16.dp)
+            if (jr.conquered && next != null) {
+                GameButton("NEXT SHAPE", { state.playShape(next) }, Modifier.widthIn(max = 380.dp).fillMaxWidth(), color = PC.Mint, dark = PC.MintDark,
+                    icon = R.drawable.ic_next, height = 62.dp, pulse = true)
+            } else {
+                GameButton("PLAY AGAIN", { state.playShape(jr.shape) }, Modifier.widthIn(max = 380.dp).fillMaxWidth(), color = PC.Mint, dark = PC.MintDark,
+                    icon = R.drawable.ic_restart, height = 62.dp, pulse = true)
+            }
+            VSpace(10.dp)
+            Row(Modifier.widthIn(max = 380.dp).fillMaxWidth()) {
+                GameButton("", { state.tab = com.ngstudio.paperclash2.ui.Tab.HOME; state.reset(Screen.Main) }, Modifier.weight(1f), color = PC.Coral, dark = PC.CoralDark,
+                    icon = R.drawable.ic_nav_home, height = 52.dp, sound = Sfx.UI_BACK)
+                Spacer(Modifier.width(8.dp))
+                GameButton("", { state.tab = com.ngstudio.paperclash2.ui.Tab.SHAPES; state.reset(Screen.Main) }, Modifier.weight(1f), color = PC.Sky, dark = PC.SkyDark,
+                    icon = R.drawable.ic_nav_album, height = 52.dp)
+                Spacer(Modifier.width(8.dp))
+                GameButton("", {
+                    scope.launch {
+                        val uri = withContext(Dispatchers.IO) { shareCard(context, info, state.data.nickname) }
+                        if (uri != null) {
+                            val i = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                putExtra(Intent.EXTRA_TEXT, "I painted ${def.name} in my colour in Paper Clash 2!")
+                                clipData = android.content.ClipData.newRawUri("Paper Clash 2", uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(i, "Share your painted world").apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
                         }
                     }
                 }, Modifier.weight(1f), color = PC.Grape, dark = PC.GrapeDark, icon = R.drawable.ic_share, height = 52.dp)
@@ -359,7 +550,7 @@ private fun shareCard(context: Context, info: ResultInfo, name: String): android
     cv.drawText("PAPER CLASH 2", w / 2f, 170f, p)
     p.textSize = 64f
     p.color = 0xFFFF6B57.toInt()
-    cv.drawText("Level ${info.level} · ${SolidLibrary.byId(info.shapeId).name}", w / 2f, h - 190f, p)
+    cv.drawText("${info.title} · ${SolidLibrary.byId(info.shapeId).name}", w / 2f, h - 190f, p)
     p.textSize = 52f
     p.color = 0xFF1F2A4A.toInt()
     val stars = "★".repeat(info.result.stars) + "☆".repeat(3 - info.result.stars)

@@ -9,6 +9,7 @@ import com.ngstudio.paperclash2.engine.game.Boosters
 import com.ngstudio.paperclash2.engine.game.GameSession
 import com.ngstudio.paperclash2.engine.game.SessionEvent
 import com.ngstudio.paperclash2.engine.level.Goal
+import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.LevelSpec
 import com.ngstudio.paperclash2.engine.level.Mode
@@ -45,6 +46,10 @@ class PlayScene(
     private val look: PlayerLook,
     private val boosters: Boosters,
     private val showcase: Boolean,
+    /** Shape Journey: the shape's journey index (-1 = a level), round number and conquered % so far. */
+    private val journey: Int = -1,
+    private val round: Int = 0,
+    private val conquerFrom: Float = 0f,
 ) : Scene(c) {
     private lateinit var spec: LevelSpec
     private lateinit var planet: Planet
@@ -98,9 +103,17 @@ class PlayScene(
 
     override fun prepare() {
         if (prepared) return
-        spec = if (showcase) showcaseSpec() else LevelGenerator.spec(level)
-        planet = if (showcase) LevelGenerator.buildPlanet(spec) else LevelGenerator.planet(level)
-        session = GameSession(spec, planet, look.name, look.style, boosters, System.nanoTime())
+        spec = when {
+            showcase -> showcaseSpec()
+            journey >= 0 -> Journey.spec(journey, round)
+            else -> LevelGenerator.spec(level)
+        }
+        planet = when {
+            showcase -> LevelGenerator.buildPlanet(spec)
+            journey >= 0 -> Journey.planet(spec)
+            else -> LevelGenerator.planet(level)
+        }
+        session = GameSession(spec, planet, look.name, look.style, boosters, System.nanoTime(), conquerFrom)
         if (showcase) session.enableAutopilot(BotProfile.CASUAL.copy(caution = 1.6f))
         theme = Themes.forLevel(c.settings.theme, spec.world)
         setupLooks()
@@ -142,7 +155,7 @@ class PlayScene(
     }
 
     private fun showcaseSpec(): LevelSpec {
-        val base = LevelGenerator.spec(level.coerceIn(1, 5000))
+        val base = if (journey >= 0) Journey.spec(journey, 0) else LevelGenerator.spec(level.coerceIn(1, 5000))
         val rng = Random(System.nanoTime())
         val rivals = listOf(
             RivalSpec("Origami Otter", rng.nextInt(1, 45), BotProfile.rival(0.1f, Archetype.PASSIVE)),
@@ -204,6 +217,10 @@ class PlayScene(
 
     fun finish() {
         if (session.finish()) handleEvents()
+    }
+
+    fun bank() {
+        if (session.bank()) handleEvents()
     }
 
     fun ink() {
@@ -649,7 +666,7 @@ class PlayScene(
         if (pct > 4f) c.haptics.click() else c.haptics.tick()
         if (pct > 5f) shake(0.18f, 0.25f)
         val q = at(e.x, e.y, e.z, PlanetBoard.LAND_H)
-        if (c.camera.project(q[0], q[1], q[2], screen)) {
+        if (pct >= 0.1f && c.camera.project(q[0], q[1], q[2], screen)) {
             c.events.tryEmit(GameEvent.Popup(String.format("+%.1f%%", pct), screen[0], screen[1], color, pct > 5f))
             if (e.combo >= 2) {
                 c.audio.play(Sfx.COMBO)
@@ -1063,6 +1080,8 @@ class PlayScene(
             captures = session.captures,
             myColor = colors[h.id],
             fps = c.fps,
+            conquerFrom = conquerFrom,
+            conquerTotal = session.conquerTotal,
         )
     }
 

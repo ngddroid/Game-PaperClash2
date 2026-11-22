@@ -40,6 +40,8 @@ class SessionResult(
     /** How the player popped (null if they didn't), and whether the popper was hunting them. */
     val cause: Cause?,
     val hunted: Boolean,
+    /** Shape journey: land the player gained this round (peak minus the starting disc), in %. */
+    val gained: Float = 0f,
 )
 
 /** What the HUD, sound and effects need to know about; drained by the app every frame. */
@@ -73,6 +75,8 @@ class GameSession(
     humanStyle: Int,
     val boosters: Boosters,
     seed: Long,
+    /** Shape journey: how much of the shape was already conquered before this round (%). */
+    val conquerFrom: Float = 0f,
 ) {
     enum class State { READY, PLAYING, DOWN, ENDED }
 
@@ -87,7 +91,15 @@ class GameSession(
         private set
     var time = 0f
         private set
-    val timeLeft: Float get() = max(0f, spec.timeLimit - time)
+    /** Seconds left; a journey round has no timer (always plenty). */
+    val timeLeft: Float get() = if (spec.timeLimit <= 0f) 9999f else max(0f, spec.timeLimit - time)
+
+    /** The player's land when the round started (journey rounds count the gain above it). */
+    var startPercent = 0f
+        private set
+
+    /** Shape journey: the shape's total including this round so far (capped at 100). */
+    val conquerTotal: Float get() = min(100f, conquerFrom + max(0f, bestPercent - startPercent))
 
     /** Stars earned so far (never goes down). */
     var stars = 0
@@ -166,6 +178,8 @@ class GameSession(
         repeat(spec.hazards) { makeHazard()?.let { world.hazards.add(it) } }
         world.events.clear()
         world.markAllDirty()
+        startPercent = world.percent(human.id)
+        bestPercent = startPercent
     }
 
     /** Puts a [BotBrain] in the player's seat (balance simulation and the Home showcase). */
@@ -197,6 +211,7 @@ class GameSession(
         updatePickups(dt)
         updateGoal()
         if (state != State.PLAYING) return
+        if (spec.timeLimit <= 0f) return
         val left = spec.timeLimit - time
         if (left <= 10f && !warned10) {
             warned10 = true
@@ -254,7 +269,8 @@ class GameSession(
                 end(true, EndReason.POPPED)
             } else {
                 state = State.DOWN
-                events.add(SessionEvent.HumanDown(killerName, e.cause, revivesUsed == 0))
+                val canRevive = revivesUsed == 0 && (spec.mode != Mode.CONQUER || bestPercent - startPercent >= 1f)
+                events.add(SessionEvent.HumanDown(killerName, e.cause, canRevive))
             }
             return
         }
@@ -415,6 +431,7 @@ class GameSession(
         val pct = percent()
         return when (g.mode) {
             Mode.CLAIM, Mode.COIN_RUSH, Mode.BOSS, Mode.KNOCKOUT -> stars
+            Mode.CONQUER -> 0
             Mode.DOMINATE -> if (rankOf(human) == 1) 1 + (if (pct >= g.t2) 1 else 0) + (if (pct >= g.t3) 1 else 0) else 0
             Mode.SURVIVE -> if (pct >= g.t1) 1 + (if (pct >= g.t2) 1 else 0) + (if (pct >= g.t3) 1 else 0) else 0
         }
@@ -448,6 +465,8 @@ class GameSession(
                 if (stars >= 3) end(true, EndReason.GOAL)
             }
             Mode.DOMINATE, Mode.SURVIVE -> {}
+            // the shape fills up (or the player holds nearly all of it): conquered
+            Mode.CONQUER -> if (conquerTotal >= 100f || pct >= 99.5f) end(true, EndReason.GOAL)
         }
     }
 
@@ -473,6 +492,7 @@ class GameSession(
                 stars = 1 + (if (pct >= g.t2) 1 else 0) + (if (pct >= g.t3) 1 else 0)
                 end(true, EndReason.TIME)
             } else end(false, EndReason.TIME)
+            Mode.CONQUER -> end(false, EndReason.TIME)
         }
     }
 
@@ -486,6 +506,16 @@ class GameSession(
     }
 
     val canFinish: Boolean get() = state == State.PLAYING && stars >= 1 && spec.goal.bankable
+
+    /**
+     * Ends a Shape Journey round by choice. The land gained so far is kept, exactly as if the
+     * plane had been popped, so leaving a round is never worse than crashing on purpose.
+     */
+    fun bank(): Boolean {
+        if (spec.mode != Mode.CONQUER || state == State.ENDED || state == State.READY) return false
+        end(false, EndReason.FINISHED)
+        return true
+    }
 
     fun useInk(): Boolean {
         if (!spec.inkEnabled || ink < 1f || state != State.PLAYING || !human.alive) return false
@@ -522,7 +552,7 @@ class GameSession(
         state = State.ENDED
         val r = SessionResult(
             won = won,
-            stars = if (won) max(1, stars) else 0,
+            stars = if (won && spec.mode != Mode.CONQUER) max(1, stars) else 0,
             percent = percent(),
             bestPercent = bestPercent,
             snips = humanSnips,
@@ -536,6 +566,7 @@ class GameSession(
             captures = captures,
             cause = humanCause,
             hunted = hunted,
+            gained = max(0f, bestPercent - startPercent),
         )
         result = r
         events.add(SessionEvent.Ended(r))
