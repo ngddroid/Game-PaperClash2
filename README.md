@@ -2,9 +2,9 @@
 
 An original territory-capture game for Android by NG Studio.
 
-You fly a paper plane over a craft desk. Leave your land and a ribbon trails behind you. Fly back in, and everything inside the loop becomes yours. Snip a rival's ribbon to pop them, and keep your own ribbon safe.
+You fly a paper plane over the whole surface of a 3D object. Leave your land and a ribbon trails behind you. Fly back in, and everything your loop cuts off becomes yours. Snip a rival's ribbon to pop them, and keep your own ribbon safe.
 
-Every level is played on a shape: a heart, a star, a fish, a crown, an octopus and 67 more. There are 5000 levels across 100 worlds.
+Every level is played on a 3D object: a puffy cube, a duck, a ringed planet, a cupcake, a robot and 42 more. There are 5000 levels across 100 worlds.
 
 ## Features
 
@@ -12,20 +12,21 @@ Every level is played on a shape: a heart, a star, a fish, a crown, an octopus a
 - **Six modes:** Claim, Coin Rush, Knockout, Dominate, Survive and Boss.
 - **Pickups and hazards:** power-ups (speed, shield, bomb, freeze, star) and scissor hazards.
 - **Rival AI** with distinct personalities: passive, timid, builder, hunter, trickster, and two bosses. Early rivals play gently.
-- **Custom OpenGL ES 3.0 renderer:**
-  - 4× MSAA, extruded paper arenas with soft shadows, and dot-grid notebook paper.
-  - Smooth GPU-baked territory with patterns and a capture wave.
-  - Origami plane models with ink outlines, ribbons in 12 styles, confetti, and 10 desk themes.
+- **A real 3D playground (custom OpenGL ES 3.0 renderer):**
+  - 47 closed 3D objects built from signed-distance shapes, with ornaments (eyes, beaks, stems, a planet's ring). You fly all the way round them; there are no walls.
+  - Thick, glossy paint baked on the GPU and seamless across the object, with patterns and a capture wave; raised ribbons in 12 styles.
+  - Origami planes with ink outlines that bank and follow the surface; a camera that rides above you without spinning; a mini globe in the HUD; themed skies.
   - It runs at 60 fps on a Realme RMX5313 with 8 planes.
+- **Themes store:** 12 playground themes (Craft Sky, Bubblegum, Mint Garden, Sunset Clay, Deep Sea, Night Lights, Snow Globe, Lemonade, Marble Gallery, Galaxy, Woodshop, Golden Hour) to buy with coins and equip, plus world themes. Each changes the sky, its floating decor, the object's material and the light.
 - **Meta game:**
   - 48 plane skins, 12 ribbon styles and boosters.
   - Daily gift, lucky spin, quests and achievements.
-  - A sticker album with 72 shapes, the Star Road chest track, and shareable result cards.
+  - A sticker album with 47 objects, the Star Road chest track, and shareable result cards (a 3D snapshot of your painted object).
 - **App screens:**
   - Splash; onboarding with no Skip button; a home screen with a live 3D showcase and a five-tab dock.
   - Settings with sound, music, vibration, graphics quality, reduce motion, colour-assist patterns, controls and a left-handed mode.
   - Game-themed Privacy Policy and Terms pages, loaded from `assets/legal`.
-- **Original assets only.** All art, sound effects and music come from the scripts in `tools/`. The fonts are Baloo 2 and Fredoka, both under the SIL Open Font License.
+- **Original assets only.** All art, sound effects and music come from the scripts in `tools/`: the object thumbnails and theme cards are rendered from the game's own meshes with Godot 4.7.2 (`tools/godot`). The fonts are Baloo 2 and Fredoka, both under the SIL Open Font License.
 
 ## Build
 
@@ -59,18 +60,20 @@ keyPassword=…
 ## Project layout
 
 ```
-engine/                 Pure Kotlin game core: rules, shapes, levels, AI, simulator (JVM tests)
+engine/                 Pure Kotlin game core: 3D surface grid and objects, rules, levels, AI, simulator (JVM tests)
 app/src/main/java/…/
-  gl/                   OpenGL renderer: board, territory bake, planes, sprites, camera
-  game/                 Scenes (play, showcase, shop preview), skins, palettes, HUD state
+  gl/                   OpenGL renderer: 3D object, paint bake, ribbons, planes, sprites, camera
+  game/                 Scenes (play, showcase, store pedestal), themes, skins, palettes, HUD state
   ui/                   Compose screens and components
   data/                 Save file, progress, quests, achievements
   audio/                Sound effects, music, haptics
   ads/                  Ad interface (fake ad in src/debug, empty provider in src/release)
-app/src/main/assets/    legal HTML, music, sfx, textures, OFL font copies
+app/src/main/assets/    legal HTML, music, sfx, textures, 3D art (art3d), OFL font copies
 tools/art, tools/audio  Asset generators (Python)
+tools/godot             3D art studio: renders object thumbnails and theme cards (Godot 4.7.2)
 art/store/              Play Store icon (512) and feature graphic (1024×500)
 docs/BALANCE_REPORT.md  Output of ./gradlew :engine:balanceReport
+PAPER_CLASH_3D_SCRIPT.md  The 3D design and build plan (reference and market analysis)
 MASTER_BUILD_SCRIPT.md  The original design and build plan
 ```
 

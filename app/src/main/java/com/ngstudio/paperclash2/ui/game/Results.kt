@@ -312,7 +312,7 @@ fun ResultScreen(state: AppState, info: ResultInfo) {
                                 clipData = android.content.ClipData.newRawUri("Paper Clash 2", uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            val chooser = Intent.createChooser(i, "Share your shape").apply {
+                            val chooser = Intent.createChooser(i, "Share your painted world").apply {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(chooser)

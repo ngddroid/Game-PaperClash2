@@ -430,16 +430,12 @@ class PlanetBoard(val world: World, val theme: Theme, val geo: PlanetGeometry) :
             GLES30.glUniform1fv(p.u("uWaveStr"), 8, waveStr, 0)
         }
         GLES30.glBindVertexArray(meshVao)
-        if (showShadows) {
-            GLES30.glUniform1i(p.u("uMode"), 0)
-            GLES30.glUniform1f(p.u("uLift"), 0.03f)
-            GLES30.glUniform1f(p.u("uSoft"), 0.16f)
-            GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshIndices, GLES30.GL_UNSIGNED_SHORT, 0)
-        }
-        GLES30.glUniform1f(p.u("uSoft"), 0f)
+        // side + contact shadow in one pass, then the glossy top
+        GLES30.glUniform1f(p.u("uSoft"), if (showShadows) 0.16f else 0f)
         GLES30.glUniform1i(p.u("uMode"), 1)
-        GLES30.glUniform1f(p.u("uLift"), 0.06f)
+        GLES30.glUniform1f(p.u("uLift"), 0.05f)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshIndices, GLES30.GL_UNSIGNED_SHORT, 0)
+        GLES30.glUniform1f(p.u("uSoft"), 0f)
         GLES30.glUniform1i(p.u("uMode"), 2)
         GLES30.glUniform1f(p.u("uLift"), LAND_H)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshIndices, GLES30.GL_UNSIGNED_SHORT, 0)
@@ -618,6 +614,35 @@ class BoardPrograms private constructor() {
         /** A new GL context was created: the old programs died with the old one. */
         fun contextLost() {
             current = null
+        }
+
+        /**
+         * Compiles every board program and draws once with each into a tiny offscreen target, so
+         * drivers that compile lazily do it now (during the splash, on the GL thread) and not on
+         * the first frame of Home or a level.
+         */
+        fun prewarm() {
+            val p = get()
+            val ids = IntArray(3)
+            GLES30.glGenFramebuffers(1, ids, 0)
+            GLES30.glGenRenderbuffers(1, ids, 1)
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, ids[1])
+            GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_RGBA8, 4, 4)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[0])
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_RENDERBUFFER, ids[1])
+            GLES30.glViewport(0, 0, 4, 4)
+            val vao = Gl.genVao()
+            GLES30.glBindVertexArray(vao)
+            for (prog in listOf(p.sky, p.obj, p.territory, p.decor, p.ribbon)) {
+                prog.use()
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            }
+            GLES30.glBindVertexArray(0)
+            Gl.deleteVao(vao)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glDeleteRenderbuffers(1, ids, 1)
+            GLES30.glDeleteFramebuffers(1, ids, 0)
+            GLES30.glFinish()
         }
     }
 }

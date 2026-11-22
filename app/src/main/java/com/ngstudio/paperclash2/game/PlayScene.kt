@@ -829,8 +829,11 @@ class PlayScene(
             val slot = id - 1
             labels.ensure(slot, if (p.isBoss) "♛ " + p.name else p.name, (world.percent(id) * 10f).toInt(), colors[id], p.isHuman)
             val hw = 4.0f * (if (p.isBoss) 1.15f else 1f)
-            val q = at(headX[id], headY[id], headZ[id], PlanetBoard.LAND_H + 4.4f * p.scale + 0.4f)
-            batch.billboard(lt, labels.u0(slot), labels.v0(slot), labels.u1(slot), labels.v1(slot), q[0], q[1], q[2], hw, hw / Labels.ASPECT)
+            // above the plane and nudged up the screen, so the camera's top-down view never hides the plane
+            val q = at(headX[id], headY[id], headZ[id], PlanetBoard.LAND_H + 2.6f * p.scale)
+            val up = 2.2f * p.scale
+            batch.billboard(lt, labels.u0(slot), labels.v0(slot), labels.u1(slot), labels.v1(slot),
+                q[0] + upv[0] * up, q[1] + upv[1] * up, q[2] + upv[2] * up, hw, hw / Labels.ASPECT)
         }
         c.particles.draw(batch, atlas)
         batch.end()

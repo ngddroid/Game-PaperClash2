@@ -159,7 +159,7 @@ private fun ExitDialog(state: AppState) {
     GameDialog(onDismiss = { state.exitAsk = false }) {
         Text("Leaving already?", style = Type.heading, modifier = Modifier.align(Alignment.CenterHorizontally))
         VSpace(8.dp)
-        Text("Your progress is saved. Come back soon to fold more shapes!", style = Type.body, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("Your progress is saved. Come back soon to paint more worlds!", style = Type.body, modifier = Modifier.align(Alignment.CenterHorizontally))
         VSpace(18.dp)
         Row {
             GameButton("Stay", { state.exitAsk = false }, Modifier.weight(1f), color = PC.Mint, dark = PC.MintDark)

@@ -113,6 +113,7 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
         batch = SpriteBatch().also { it.create() }
         planes = PlaneRenderer().also { it.create() }
         labels = Labels(app).also { it.create() }
+        com.ngstudio.paperclash2.gl.BoardPrograms.prewarm()
         particles.density = when (settings.quality) { 0 -> 0.4f; 1 -> 0.7f; else -> 1f }
         scene?.create()
         glReady = true

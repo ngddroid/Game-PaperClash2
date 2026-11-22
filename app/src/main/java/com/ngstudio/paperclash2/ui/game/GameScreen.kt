@@ -648,7 +648,7 @@ private fun Hint(hud: HudState, flags: Int, steered: Boolean, everOutside: Boole
         flags and Hints.SNIP != 0 && since < 7f -> "Cross a rival's ribbon to pop them!"
         flags and Hints.SPEED != 0 && since < 7f -> "Grab the lightning badge for a speed boost"
         flags and Hints.SHIELD != 0 && since < 7f -> "A shield badge keeps your ribbon safe for 5 s"
-        flags and Hints.GLIDE != 0 && since < 7f -> "Fly along the edge of the shape to glide faster"
+        flags and Hints.GLIDE != 0 && since < 7f -> "No edges here: fly right round the object!"
         flags and Hints.INK != 0 && hud.ink >= 1f && hud.captures < 6 -> "Ink is full! Tap the ink drop to splash land"
         flags and Hints.INK != 0 && since < 7f -> "Claim land to fill your Ink Burst meter"
         flags and Hints.BOMB != 0 && since < 7f -> "Paint Bombs splash a disc of land around you"

@@ -304,7 +304,7 @@ void main() {
 }
 """
 
-    /** Paint layers on the object: 0 = soft contact shadow, 1 = darker side, 2 = lit glossy top. */
+    /** Paint layers on the object: 1 = darker side over a soft contact shadow, 2 = lit glossy top. */
     const val TERRITORY_FS = HEAD + LIB + """
 precision highp usampler2D;
 in vec3 vPos;
@@ -344,9 +344,11 @@ vec3 colorFor(int id, vec2 wp) {
 void main() {
     vec4 f = texture(uField, vUV);
     float cov = f.r;
-    float w = fwidth(cov) * 0.8 + uSoft;
-    float a = smoothstep(0.48 - w, 0.48 + w, cov);
-    if (a < 0.004) discard;
+    float wc = fwidth(cov) * 0.8;
+    float a = smoothstep(0.48 - wc, 0.48 + wc, cov);
+    // the side layer also carries the soft contact shadow just outside the paint
+    float sh = uMode == 1 ? smoothstep(0.48 - wc - uSoft, 0.48 + wc + uSoft, cov) : 0.0;
+    if (max(a, sh) < 0.004) discard;
     vec2 wp = vUV * uCells;
 
     float flash = 0.0;
@@ -359,14 +361,16 @@ void main() {
                 vec4 wv = uWave[k];
                 float d = distance(vPos, wv.xyz);
                 float front = wv.w * 44.0;
-                a *= smoothstep(front + 1.2, front - 0.6, d);
+                float grow = smoothstep(front + 1.2, front - 0.6, d);
+                a *= grow;
+                sh *= grow;
                 flash = smoothstep(front - 3.0, front, d) * (1.0 - smoothstep(front, front + 0.6, d)) * uWaveStr[k];
                 lift = (1.0 - smoothstep(0.0, 0.6, wv.w)) * uWaveStr[k];
             }
         }
-        if (a < 0.004) discard;
+        if (max(a, sh) < 0.004) discard;
     }
-    if (uMode == 0) { frag = vec4(0.10, 0.08, 0.22, 0.32 * a); return; }
+    if (a < 0.004) { frag = vec4(0.10, 0.08, 0.22, sh * 0.32); return; }
 
     ivec2 tc = clamp(ivec2(vUV * uFieldSize), ivec2(0), ivec2(uFieldSize) - 1);
     uvec4 ids = texelFetch(uIds, tc, 0);
@@ -381,7 +385,13 @@ void main() {
     vec3 c = mix(colorFor(ib, wp), colorFor(ia, wp), t);
     vec3 n = normalize(vN);
     float ndl = dot(n, uLight);
-    if (uMode == 1) { frag = vec4(c * (0.62 + 0.3 * max(ndl, 0.0)), a); return; }
+    if (uMode == 1) {
+        float sa = (1.0 - a) * sh * 0.32;
+        float oa = a + sa;
+        vec3 side = c * (0.62 + 0.3 * max(ndl, 0.0));
+        frag = vec4((side * a + vec3(0.10, 0.08, 0.22) * sa) / max(oa, 1e-4), oa);
+        return;
+    }
 
     float rim = 1.0 - smoothstep(0.48, 0.62, cov);
     c = mix(c, vec3(1.0), rim * 0.22);

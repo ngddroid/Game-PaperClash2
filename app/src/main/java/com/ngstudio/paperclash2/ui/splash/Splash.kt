@@ -153,7 +153,7 @@ private val pages = listOf(
     Page("Fly & Draw", "Drag anywhere to steer your paper plane. Leave your land and a ribbon follows you."),
     Page("Close the Loop", "Fly back into your land and everything inside the loop becomes yours."),
     Page("Snip Rival Ribbons", "Cross a rival's ribbon to pop them and take their land. Keep your own ribbon safe!"),
-    Page("5,000 Shapes Await", "Hearts, stars, cats, rockets... Claim them all, collect stickers and earn three stars."),
+    Page("5,000 Worlds to Paint", "Puffy cubes, ducks, planets, rockets... Paint them all in 3D, collect stickers and earn three stars."),
 )
 
 /** Four illustrated pages, NEXT then LET'S PLAY. There is deliberately no Skip button. */
