@@ -4,8 +4,8 @@ import com.ngstudio.paperclash2.engine.game.SessionResult
 import com.ngstudio.paperclash2.engine.level.LevelSpec
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
-import com.ngstudio.paperclash2.engine.shape.ShapeCategory
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidCategory
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.game.Skins
 import com.ngstudio.paperclash2.game.Unlock
 import java.time.LocalDate
@@ -277,10 +277,10 @@ object Progress {
 
     // ------------------------------------------------------------------ album pages
 
-    fun pageComplete(d: SaveData, cat: ShapeCategory): Boolean =
-        ShapeLibrary.all.filter { it.category == cat }.all { (d.album[it.id] ?: 0) >= 1 }
+    fun pageComplete(d: SaveData, cat: SolidCategory): Boolean =
+        SolidLibrary.all.filter { it.category == cat }.all { (d.album[it.id] ?: 0) >= 1 }
 
-    fun claimPage(d: SaveData, cat: ShapeCategory): Pair<SaveData, String> {
+    fun claimPage(d: SaveData, cat: SolidCategory): Pair<SaveData, String> {
         if (!pageComplete(d, cat) || cat.name in d.albumPagesClaimed) return d to ""
         var save = d.copy(albumPagesClaimed = d.albumPagesClaimed + cat.name, coins = d.coins + 500)
         val skin = Skins.all.firstOrNull { it.unlock == Unlock.ALBUM && it.style !in save.ownedSkins }
@@ -303,6 +303,13 @@ object Progress {
         val r = Skins.ribbons.first { it.id == id }
         if (id in d.ownedRibbons || r.unlock != Unlock.COINS || d.coins < r.price) return null
         return d.copy(coins = d.coins - r.price, ownedRibbons = d.ownedRibbons + id, ribbon = id)
+    }
+
+    /** Buys and equips a playground theme; null if it is owned already or coins are short. */
+    fun buyTheme(d: SaveData, id: String): SaveData? {
+        val t = com.ngstudio.paperclash2.game.Themes.byId(id)
+        if (id in d.ownedThemes || d.coins < t.price) return null
+        return d.copy(coins = d.coins - t.price, ownedThemes = d.ownedThemes + id, theme = id)
     }
 
     val boosterPrices = mapOf("big" to 150, "shield" to 200, "ink" to 250)

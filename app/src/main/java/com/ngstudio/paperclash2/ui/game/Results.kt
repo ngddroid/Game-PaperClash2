@@ -62,7 +62,7 @@ import com.ngstudio.paperclash2.engine.game.SessionResult
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.engine.world.Cause
 import com.ngstudio.paperclash2.game.GameEvent
 import com.ngstudio.paperclash2.ui.AppState
@@ -229,7 +229,7 @@ fun ResultScreen(state: AppState, info: ResultInfo) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Level ${info.level} · ${ShapeLibrary.byId(info.shapeId).name}", style = Type.label)
+                        Text("Level ${info.level} · ${SolidLibrary.byId(info.shapeId).name}", style = Type.label)
                         Text(Worlds.name(Worlds.worldOf(info.level)), style = Type.small)
                         VSpace(4.dp)
                         Stat(R.drawable.ic_mode_claim, "Land", String.format("%.1f%% (best %.1f%%)", r.percent, r.bestPercent))
@@ -278,7 +278,7 @@ fun ResultScreen(state: AppState, info: ResultInfo) {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(when (reward.stickerTier) { 3 -> "GOLD sticker!"; 2 -> "SILVER sticker!"; else -> "New sticker!" }, style = Type.heading)
-                            Text("${ShapeLibrary.byId(reward.sticker).name} was added to your album.", style = Type.small)
+                            Text("${SolidLibrary.byId(reward.sticker).name} was added to your album.", style = Type.small)
                         }
                     }
                 }
@@ -359,7 +359,7 @@ private fun shareCard(context: Context, info: ResultInfo, name: String): android
     cv.drawText("PAPER CLASH 2", w / 2f, 170f, p)
     p.textSize = 64f
     p.color = 0xFFFF6B57.toInt()
-    cv.drawText("Level ${info.level} · ${ShapeLibrary.byId(info.shapeId).name}", w / 2f, h - 190f, p)
+    cv.drawText("Level ${info.level} · ${SolidLibrary.byId(info.shapeId).name}", w / 2f, h - 190f, p)
     p.textSize = 52f
     p.color = 0xFF1F2A4A.toInt()
     val stars = "★".repeat(info.result.stars) + "☆".repeat(3 - info.result.stars)

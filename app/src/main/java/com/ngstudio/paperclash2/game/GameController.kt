@@ -25,6 +25,8 @@ data class SceneSettings(
     val reduceMotion: Boolean = false,
     val colorAssist: Boolean = false,
     val showFps: Boolean = false,
+    /** Equipped playground theme ([Themes] id, or [Themes.AUTO]). */
+    val theme: String = "craft",
 )
 
 /** Who the player is in a level: nickname, plane skin and ribbon style. */
@@ -49,6 +51,10 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
     val hud = MutableStateFlow(HudState())
     val events = MutableSharedFlow<GameEvent>(extraBufferCapacity = 64)
     val minimap = MutableStateFlow<MinimapFrame?>(null)
+
+    /** Where the HUD's mini globe sits on screen (pixels, set by Compose), or null when hidden. */
+    @Volatile
+    var globeRect: android.graphics.RectF? = null
 
     @Volatile
     var settings = SceneSettings()
@@ -204,6 +210,9 @@ class GameController(private val app: Context, val audio: AudioManager, val hapt
     fun showPreview(look: PlayerLook) = setScene { PreviewScene(this, look) }
 
     fun updatePreview(look: PlayerLook) = post { (scene as? PreviewScene)?.look = look }
+
+    /** Store: show [themeId] on the preview pedestal (null = the equipped one). */
+    fun previewTheme(themeId: String?) = post { (scene as? PreviewScene)?.themeOverride = themeId }
 
     fun startLevel(level: Int, look: PlayerLook, boosters: Boosters) {
         hud.value = HudState(level = level, phase = Phase.INTRO)

@@ -126,7 +126,7 @@ class PlaneRenderer {
     fun begin(vp: FloatArray, camera: Camera, grain: Int) {
         program.use()
         GLES30.glUniformMatrix4fv(program.u("uVP"), 1, false, vp, 0)
-        GLES30.glUniform3f(program.u("uLight"), Board.LX, Board.LY, Board.LZ)
+        GLES30.glUniform3f(program.u("uLight"), -0.42f, 0.38f, 0.82f)
         GLES30.glUniform3f(program.u("uEye"), camera.eye[0], camera.eye[1], camera.eye[2])
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, grain)
@@ -160,6 +160,43 @@ class PlaneRenderer {
         GLES30.glUniform3f(program.u("uFlashColor"), Palette.r(flashColor), Palette.g(flashColor), Palette.b(flashColor))
         GLES30.glBindVertexArray(vao[m.ordinal])
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, counts[m.ordinal])
+    }
+
+    /**
+     * One plane at world point (x, y, z) on a curved surface: [fx]/[fy]/[fz] is its heading and
+     * [ux]/[uy]/[uz] the surface normal (both unit, perpendicular). Pitch and bank are applied in
+     * the plane's own frame; the model's nose is +x, its top +z.
+     */
+    fun drawOn(
+        m: PlaneModel, x: Float, y: Float, z: Float,
+        fx: Float, fy: Float, fz: Float, ux: Float, uy: Float, uz: Float,
+        bankDeg: Float, pitchDeg: Float, scale: Float,
+        base: Int, accent: Int, pattern: Int, flash: Float, flashColor: Int,
+    ) {
+        // columns: forward (x), left = up × forward (y), up (z)
+        val lx = uy * fz - uz * fy
+        val ly = uz * fx - ux * fz
+        val lz = ux * fy - uy * fx
+        model[0] = fx; model[1] = fy; model[2] = fz; model[3] = 0f
+        model[4] = lx; model[5] = ly; model[6] = lz; model[7] = 0f
+        model[8] = ux; model[9] = uy; model[10] = uz; model[11] = 0f
+        model[12] = x; model[13] = y; model[14] = z; model[15] = 1f
+        Matrix.rotateM(model, 0, pitchDeg, 0f, 1f, 0f)
+        Matrix.rotateM(model, 0, bankDeg, 1f, 0f, 0f)
+        Matrix.scaleM(model, 0, scale, scale, scale)
+        GLES30.glUniformMatrix4fv(program.u("uModel"), 1, false, model, 0)
+        GLES30.glUniform3f(program.u("uBase"), Palette.r(base), Palette.g(base), Palette.b(base))
+        GLES30.glUniform3f(program.u("uAccent"), Palette.r(accent), Palette.g(accent), Palette.b(accent))
+        GLES30.glUniform1i(program.u("uPattern"), pattern)
+        GLES30.glUniform1f(program.u("uFlash"), flash)
+        GLES30.glUniform3f(program.u("uFlashColor"), Palette.r(flashColor), Palette.g(flashColor), Palette.b(flashColor))
+        GLES30.glBindVertexArray(vao[m.ordinal])
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, counts[m.ordinal])
+    }
+
+    /** Light direction for the planes (world, unit); scenes set it to their camera-relative key light. */
+    fun setLight(x: Float, y: Float, z: Float) {
+        GLES30.glUniform3f(program.u("uLight"), x, y, z)
     }
 
     fun end() {

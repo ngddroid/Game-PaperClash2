@@ -97,7 +97,7 @@ fun PaperClashRoot(state: AppState) {
                     }
                     (context as? MainActivity)?.setGameImmersive(state.screen is Screen.Game)
                 }
-                LaunchedEffect(save.settings) { state.applySettings(save) }
+                LaunchedEffect(save.settings, save.theme) { state.applySettings(save) }
 
                 // A full-screen dialog over the live Home showcase: hold the background still.
                 val homeDialog = state.screen is Screen.Main && state.tab == Tab.HOME &&

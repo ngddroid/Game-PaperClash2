@@ -66,8 +66,8 @@ import com.ngstudio.paperclash2.data.Quests
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
-import com.ngstudio.paperclash2.engine.shape.ShapeCategory
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidCategory
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.ui.AppState
 import com.ngstudio.paperclash2.ui.LocalFx
 import com.ngstudio.paperclash2.ui.Screen
@@ -132,7 +132,7 @@ fun MainScreen(state: AppState) {
 private fun Dock(state: AppState, modifier: Modifier) {
     val save by state.save.state.collectAsState()
     val questBadge = Quests.claimable(save) + Achievements.claimable(save) + (if (Progress.dailyAvailable(save)) 1 else 0)
-    val albumBadge = ShapeCategory.entries.count { Progress.pageComplete(save, it) && it.name !in save.albumPagesClaimed }
+    val albumBadge = SolidCategory.entries.count { Progress.pageComplete(save, it) && it.name !in save.albumPagesClaimed }
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
             Modifier
@@ -249,7 +249,7 @@ fun HomeTab(state: AppState) {
                 Spacer(Modifier.weight(1f))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
                     SideButton(R.drawable.ic_nav_quests, "Quests", Quests.claimable(save)) { state.tab = Tab.QUESTS }
-                    SideButton(R.drawable.ic_sticker, "${save.album.size}/${ShapeLibrary.all.size}", 0) { state.tab = Tab.ALBUM }
+                    SideButton(R.drawable.ic_sticker, "${save.album.size}/${SolidLibrary.all.size}", 0) { state.tab = Tab.ALBUM }
                 }
             }
             Spacer(Modifier.weight(1f))

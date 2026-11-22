@@ -1,44 +1,29 @@
 package com.ngstudio.paperclash2.engine.level
 
-import com.ngstudio.paperclash2.engine.shape.Arena
-import com.ngstudio.paperclash2.engine.shape.ArenaBuilder
+import com.ngstudio.paperclash2.engine.surface.Planet
 import com.ngstudio.paperclash2.engine.world.World
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 /** Static checks every level must pass (run over all 5,000 levels by the test suite). */
 object LevelValidator {
-    fun validate(spec: LevelSpec, arena: Arena, prev: LevelSpec?): List<String> {
+    fun validate(spec: LevelSpec, planet: Planet, prev: LevelSpec?): List<String> {
         val issues = ArrayList<String>()
         val players = spec.playerCount
         if (players > World.MAX_PLAYERS) issues += "too many players ($players)"
         if (spec.rivals.isEmpty()) issues += "no rivals"
-        if (arena.area < 1800) issues += "arena too small (${arena.area})"
-        if (arena.size < ArenaBuilder.MAX_SIZE &&
-            (arena.area < spec.targetArea * 0.72f || arena.area > spec.targetArea * 1.3f)
-        ) issues += "area ${arena.area} far from target ${spec.targetArea}"
-        if (ArenaBuilder.components(arena.mask, arena.size) != 1) issues += "arena not connected"
-        val cleaned = ArenaBuilder.clean(arena.mask, arena.size)
-        var diff = 0
-        for (i in cleaned.indices) if (cleaned[i] != arena.mask[i]) diff++
-        if (diff > arena.area * 0.01f) issues += "slivers ($diff cells)"
-        if (arena.area.toFloat() / players < 900f) issues += "crowded (${arena.area / players} cells per plane)"
+        if (planet.area < 1800) issues += "board too small (${planet.area})"
+        if (planet.area < spec.targetArea * 0.7f || planet.area > spec.targetArea * 1.3f) {
+            issues += "area ${planet.area} far from target ${spec.targetArea}"
+        }
+        if (planet.area.toFloat() / players < 900f) issues += "crowded (${planet.area / players} cells per plane)"
+        if (planet.shape.minR < 0.12f) issues += "object pinches to the centre (${planet.shape.minR})"
 
-        if (arena.spawns.size != players) {
-            issues += "spawns ${arena.spawns.size} != players $players"
+        if (planet.spawns.size != players) {
+            issues += "spawns ${planet.spawns.size} != players $players"
         } else {
-            for (k in arena.spawns.indices) {
-                val c = arena.spawns[k]
-                if (!arena.mask[c]) issues += "spawn $k on a wall"
-                else if (arena.dist[c] < spec.startRadius + 0.5f) issues += "spawn $k too tight (${arena.dist[c]})"
-            }
             var minPair = Float.MAX_VALUE
-            for (a in arena.spawns.indices) for (b in a + 1 until arena.spawns.size) {
-                val ca = arena.spawns[a]
-                val cb = arena.spawns[b]
-                val dx = (ca % arena.size - cb % arena.size).toFloat()
-                val dy = (ca / arena.size - cb / arena.size).toFloat()
-                minPair = minOf(minPair, sqrt(dx * dx + dy * dy))
+            for (a in planet.spawns.indices) for (b in a + 1 until planet.spawns.size) {
+                minPair = minOf(minPair, planet.cellDist(planet.spawns[a], planet.spawns[b]))
             }
             if (players > 1 && minPair < 2 * spec.startRadius + 4) issues += "spawns too close ($minPair)"
         }

@@ -59,6 +59,12 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests.all {
+            // -PexportArt=<dir>: ExportArtTest writes the meshes the Godot art studio renders
+            it.systemProperty("export.art", (project.findProperty("exportArt") as String?)?.let { d -> rootProject.file(d).absolutePath } ?: "")
+        }
+    }
 }
 
 dependencies {

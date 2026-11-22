@@ -19,6 +19,9 @@ data class SaveData(
     val ribbon: Int = 0,
     val ownedSkins: List<Int> = listOf(0, 9),
     val ownedRibbons: List<Int> = listOf(0),
+    /** Equipped playground theme ([com.ngstudio.paperclash2.game.Themes] id, or "auto"). */
+    val theme: String = "craft",
+    val ownedThemes: List<String> = listOf("craft", "auto"),
     val boosters: Boosters = Boosters(),
     val settings: Settings = Settings(),
     val daily: DailyState = DailyState(),

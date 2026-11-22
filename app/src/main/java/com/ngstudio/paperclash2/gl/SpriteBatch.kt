@@ -90,6 +90,26 @@ class SpriteBatch(private val maxQuads: Int = 3000) {
         count++
     }
 
+    /**
+     * A decal lying on a curved surface: centred at world (x, y, z), its width along unit tangent
+     * (ax, ay, az) and its height along unit tangent (bx, by, bz).
+     */
+    fun decal(
+        tex: Int, s: Sprite, x: Float, y: Float, z: Float,
+        ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, halfW: Float, halfH: Float,
+        r: Float = 1f, g: Float = 1f, b: Float = 1f, a: Float = 1f,
+    ) {
+        bind(tex)
+        val wx = ax * halfW; val wy = ay * halfW; val wz = az * halfW
+        val hx = bx * halfH; val hy = by * halfH; val hz = bz * halfH
+        val o = count * 4 * STRIDE
+        put(o, x - wx - hx, y - wy - hy, z - wz - hz, s.u0, s.v1, r, g, b, a)
+        put(o + STRIDE, x + wx - hx, y + wy - hy, z + wz - hz, s.u1, s.v1, r, g, b, a)
+        put(o + 2 * STRIDE, x + wx + hx, y + wy + hy, z + wz + hz, s.u1, s.v0, r, g, b, a)
+        put(o + 3 * STRIDE, x - wx + hx, y - wy + hy, z - wz + hz, s.u0, s.v0, r, g, b, a)
+        count++
+    }
+
     /** A camera-facing quad centred at (x, y, z), optionally rotated in the screen plane. */
     fun billboard(
         tex: Int, u0: Float, v0: Float, u1: Float, v1: Float, x: Float, y: Float, z: Float,

@@ -25,6 +25,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import com.ngstudio.paperclash2.game.Themes
+import com.ngstudio.paperclash2.game.Theme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,9 +90,12 @@ fun ShopTab(state: AppState) {
     var tab by remember { mutableIntStateOf(0) }
     var selSkin by remember { mutableIntStateOf(save.skin) }
     var selRibbon by remember { mutableIntStateOf(save.ribbon) }
+    var selTheme by remember { mutableStateOf(save.theme) }
     LaunchedEffect(selSkin, selRibbon) {
         state.controller.updatePreview(PlayerLook(save.nickname, selSkin, selRibbon))
     }
+    LaunchedEffect(selTheme, tab) { state.controller.previewTheme(if (tab == 2) selTheme else null) }
+    DisposableEffect(Unit) { onDispose { state.controller.previewTheme(null) } }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         // top: transparent window onto the live preview
@@ -106,13 +113,21 @@ fun ShopTab(state: AppState) {
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(rarityColor(skin.rarity)).padding(horizontal = 10.dp, vertical = 2.dp))
                 } else if (tab == 1) {
                     OutlinedText(Skins.ribbons[selRibbon].name, Type.heading.copy(color = Color.White), outline = PC.Ink, width = 8f)
+                } else if (tab == 2) {
+                    val t = if (selTheme == Themes.AUTO) null else Themes.byId(selTheme)
+                    OutlinedText(t?.name ?: "World Themes", Type.heading.copy(color = Color.White), outline = PC.Ink, width = 8f)
+                    Text(t?.blurb ?: "Every world brings its own look.", style = Type.small.copy(color = Color.White, fontSize = 12.sp),
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(PC.Ink.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 2.dp))
                 }
             }
         }
         PaperCard(Modifier.fillMaxWidth().weight(0.58f), corner = 28.dp, tape = PC.Pink, padding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp)) {
-            Segmented(listOf("Planes", "Ribbons", "Boosters"), tab, { tab = it }, Modifier.fillMaxWidth())
+            Segmented(listOf("Planes", "Ribbons", "Themes", "Boosters"), tab, { tab = it }, Modifier.fillMaxWidth())
             VSpace(10.dp)
-            if (tab != 2) {
+            if (tab == 2) {
+                ThemeActionRow(state, selTheme)
+                VSpace(10.dp)
+            } else if (tab != 3) {
                 ActionRow(state, tab, selSkin, selRibbon)
                 VSpace(10.dp)
             }
@@ -134,6 +149,14 @@ fun ShopTab(state: AppState) {
                             price = if (r.unlock == Unlock.COINS) r.price else null, accent = PC.Coral,
                             onClick = { selRibbon = r.id; fx.play(Sfx.UI_TAP) },
                         ) { RibbonSwatch(r.id, Color(Skins.get(save.skin).base)) }
+                    }
+                }
+                2 -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(key = Themes.AUTO) {
+                        ThemeCard(null, selTheme == Themes.AUTO, save.theme == Themes.AUTO, true) { selTheme = Themes.AUTO; fx.play(Sfx.UI_TAP) }
+                    }
+                    items(Themes.all, key = { it.id }) { t ->
+                        ThemeCard(t, selTheme == t.id, save.theme == t.id, t.id in save.ownedThemes || t.price == 0) { selTheme = t.id; fx.play(Sfx.UI_TAP) }
                     }
                 }
                 else -> BoostersShop(state)
@@ -178,6 +201,74 @@ private fun ActionRow(state: AppState, tab: Int, selSkin: Int, selRibbon: Int) {
                     else -> GameButton(unlockHint(r.unlock), {}, Modifier.fillMaxWidth(), enabled = false, height = 48.dp, style = Type.button.copy(fontSize = 16.sp))
                 }
             }
+}
+
+@Composable
+private fun ThemeActionRow(state: AppState, id: String) {
+    val save by state.save.state.collectAsState()
+    val fx = LocalFx.current
+    val t = if (id == Themes.AUTO) null else Themes.byId(id)
+    val owned = id == Themes.AUTO || id in save.ownedThemes || (t?.price ?: 0) == 0
+    when {
+        owned && save.theme == id -> GameButton("EQUIPPED", {}, Modifier.fillMaxWidth(), enabled = false, height = 48.dp)
+        owned -> GameButton("EQUIP", { state.save.update { it.copy(theme = id) }; fx.play(Sfx.UI_PURCHASE) }, Modifier.fillMaxWidth(), color = PC.Sky, dark = PC.SkyDark, height = 48.dp)
+        t != null -> GameButton("BUY  ${t.price}", {
+            val n = Progress.buyTheme(state.data, id)
+            if (n != null) { state.save.update { n }; fx.play(Sfx.UI_PURCHASE); fx.haptics.click(); state.toast = "${t.name} is yours!" }
+            else { fx.play(Sfx.UI_ERROR); state.toast = "Not enough coins yet" }
+        }, Modifier.fillMaxWidth(), color = PC.Mint, dark = PC.MintDark, icon = R.drawable.ic_coin, height = 48.dp, enabled = save.coins >= t.price, sound = Sfx.UI_TAP)
+    }
+}
+
+/** A store card for a playground theme: Godot-rendered art, or the theme's sky and object colours. */
+@Composable
+private fun ThemeCard(t: Theme?, selected: Boolean, equipped: Boolean, owned: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val accent = Color(t?.accent ?: 0xFF4BA3FF.toInt())
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var art by remember(t?.id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(t?.id) {
+        art = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.ngstudio.paperclash2.ui.art.ObjectArt.load(context, "theme_${t?.id ?: "auto"}")
+        }
+    }
+    Column(
+        Modifier
+            .aspectRatio(1.05f)
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.18f) else PC.Cream)
+            .border(if (selected) 3.dp else 2.dp, if (selected) accent else Color(0xFFEADFC8), shape)
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            val a = art
+            if (a != null) {
+                Image(a, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            } else {
+                val top = Color(t?.skyTop ?: 0xFF7CC8F2.toInt())
+                val bottom = Color(t?.skyBottom ?: 0xFFFFD24A.toInt())
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Brush.verticalGradient(listOf(top, bottom)))
+                    val r = size.minDimension * 0.3f
+                    val c = Offset(size.width / 2f, size.height * 0.55f)
+                    drawCircle(Color(t?.base ?: 0xFFFFFBF2.toInt()), r, c)
+                    drawCircle(accent, r * 0.55f, c + Offset(-r * 0.2f, -r * 0.25f))
+                    drawCircle(Color.White.copy(alpha = 0.45f), r * 0.25f, c + Offset(r * 0.35f, -r * 0.45f))
+                }
+            }
+            if (equipped) Image(painterResource(R.drawable.ic_check), "Equipped", Modifier.size(24.dp).align(Alignment.TopEnd))
+        }
+        Text(t?.name ?: "World Themes", style = Type.label.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        when {
+            owned -> Text(if (equipped) "In use" else "Owned", style = Type.small.copy(fontSize = 11.sp, color = PC.MintDark))
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_coin), null, Modifier.size(16.dp))
+                Text(t?.price.toString(), style = Type.label.copy(fontSize = 12.sp))
+            }
+        }
+    }
 }
 
 @Composable

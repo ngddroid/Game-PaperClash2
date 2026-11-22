@@ -7,40 +7,45 @@ import com.ngstudio.paperclash2.engine.core.IntList
 enum class Cause { SNIPPED, SURROUNDED, HAZARD }
 
 /**
- * One plane on the board. Positions are in cell units (1 unit = 1 grid cell, y up). [style] is an
- * opaque skin index the app maps to a look; the engine never interprets it.
+ * One plane on the object's surface. Its position ([x], [y], [z]) is a unit direction from the
+ * object's centre; its heading ([hx], [hy], [hz]) a unit tangent there. [style] is an opaque skin
+ * index the app maps to a look; the engine never interprets it.
  */
 class Player(val id: Int, var name: String, var style: Int, val isHuman: Boolean) {
     var x = 0f
     var y = 0f
+    var z = 1f
     var prevX = 0f
     var prevY = 0f
-    var angle = 0f
-    var targetAngle = 0f
+    var prevZ = 1f
 
-    var cellX = 0
-    var cellY = 0
-    var homeX = 0
-    var homeY = 0
+    var hx = 1f
+    var hy = 0f
+    var hz = 0f
+
+    /** Where the pilot wants to head (any vector; the world keeps the tangent part). */
+    var tx = 1f
+    var ty = 0f
+    var tz = 0f
+
+    /** Current turn speed in radians per second (signed, for banking). */
+    var turn = 0f
+
+    var cell = 0
+    var homeCell = 0
 
     /** Personal speed factor (rivals in early levels fly slower than you). */
     var speedMul = 1f
     var turnRate = World.TURN_RATE
 
-    /** 0..1: builds while gliding along the shape's edge. */
-    var glide = 0f
-
     /** True while someone actively steers this plane (the player's finger is down). */
     var steered = false
-
-    /** Which way (+1 / -1 around the wall normal) the plane last slid along an edge. */
-    var slideSide = 1
 
     /** Grid cells crossed outside own land (the ribbon). */
     val trail = IntList(256)
 
-    /** The path actually flown while outside (x, y pairs), for drawing a smooth ribbon. */
-    val trailPoints = FloatList(512)
+    /** The path actually flown while outside (x, y, z unit directions), for drawing the ribbon. */
+    val trailPoints = FloatList(768)
 
     /** Bumped every time the ribbon is wiped (renderer cache key). */
     var trailGen = 0
@@ -55,6 +60,7 @@ class Player(val id: Int, var name: String, var style: Int, val isHuman: Boolean
     var killer = 0
     var deathX = 0f
     var deathY = 0f
+    var deathZ = 1f
 
     var speedTime = 0f
     var shieldTime = 0f
@@ -75,4 +81,11 @@ class Player(val id: Int, var name: String, var style: Int, val isHuman: Boolean
     var scale = 1f
 
     val hasTrail: Boolean get() = trail.size > 0
+
+    /** Sets the wanted heading toward a unit direction [dx], [dy], [dz] on the surface. */
+    fun aimAt(dx: Float, dy: Float, dz: Float) {
+        tx = dx - x
+        ty = dy - y
+        tz = dz - z
+    }
 }

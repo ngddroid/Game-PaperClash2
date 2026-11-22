@@ -1,0 +1,27 @@
+# Gradle / IDE
+.gradle/
+.kotlin/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing and secrets
+keystore.properties
+*.jks
+*.keystore
+
+# Python environments for tools/
+tools/.venv/
+
+# Godot studio: binaries and build outputs
+tools/godot/bin/
+tools/godot/download/
+tools/godot/meshes/
+tools/godot/out/
+tools/godot/project/.godot/

@@ -1,7 +1,7 @@
 package com.ngstudio.paperclash2.engine.level
 
 import com.ngstudio.paperclash2.engine.ai.BotProfile
-import com.ngstudio.paperclash2.engine.shape.ShapeVariant
+import com.ngstudio.paperclash2.engine.surface.SolidVariant
 import com.ngstudio.paperclash2.engine.world.PickupType
 
 enum class Mode(val title: String) {
@@ -23,7 +23,7 @@ enum class Mode(val title: String) {
  */
 data class Goal(val mode: Mode, val t1: Float, val t2: Float, val t3: Float, val count: Int = 0) {
     fun summary(): String = when (mode) {
-        Mode.CLAIM -> "Claim ${t1.toInt()}% of the shape"
+        Mode.CLAIM -> "Paint ${t1.toInt()}% of the object"
         Mode.COIN_RUSH -> "Collect ${t1.toInt()} paper stars"
         Mode.KNOCKOUT -> "Snip $count rival ribbons"
         Mode.DOMINATE -> "Be #1 when time runs out"
@@ -74,8 +74,9 @@ data class LevelSpec(
     val world: Int,
     val theme: Int,
     val lap: Int,
+    /** The 3D object ([com.ngstudio.paperclash2.engine.surface.SolidLibrary] id). */
     val shapeId: String,
-    val variant: ShapeVariant,
+    val variant: SolidVariant,
     val targetArea: Int,
     val startRadius: Int,
     val rivals: List<RivalSpec>,

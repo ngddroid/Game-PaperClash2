@@ -1,6 +1,7 @@
 package com.ngstudio.paperclash2.ui.art
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -28,9 +29,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
-import com.ngstudio.paperclash2.engine.shape.ArenaBuilder
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
-import com.ngstudio.paperclash2.engine.shape.ShapeVariant
 import com.ngstudio.paperclash2.game.Pattern
 import com.ngstudio.paperclash2.game.PlaneModel
 import com.ngstudio.paperclash2.game.Skin
@@ -106,44 +104,54 @@ fun PlaneIcon(skin: Skin, size: Dp, modifier: Modifier = Modifier, deg: Float = 
     }
 }
 
-/** Cached shape silhouettes (white on transparent) for thumbnails and stickers. */
-object Silhouettes {
-    private val cache = LruCache<String, ImageBitmap>(160)
+/**
+ * 3D object art rendered by the Godot studio (`tools/godot`): `assets/art3d/obj_<id>.webp`.
+ * Decoded off the main thread and cached.
+ */
+object ObjectArt {
+    private val cache = LruCache<String, ImageBitmap>(80)
+    private val missing = HashSet<String>()
 
-    fun forShape(id: String, res: Int = 128): ImageBitmap = key(id, ShapeVariant(), res)
-
-    fun forLevel(level: Int, res: Int = 128): ImageBitmap {
-        val spec = LevelGenerator.spec(level)
-        return key(spec.shapeId, spec.variant.copy(holes = 0), res)
-    }
-
-    private fun key(id: String, v: ShapeVariant, res: Int): ImageBitmap {
-        val k = "$id|${v.rotDeg}|${v.mirror}|${v.aspect}|${v.wobble}|$res"
-        cache.get(k)?.let { return it }
-        val mask = ArenaBuilder.silhouette(ShapeLibrary.byId(id), v, res)
-        val px = IntArray(res * res)
-        for (y in 0 until res) for (x in 0 until res) {
-            px[y * res + x] = if (mask[(res - 1 - y) * res + x]) -0x1 else 0
+    fun load(context: android.content.Context, name: String): ImageBitmap? {
+        cache.get(name)?.let { return it }
+        synchronized(missing) { if (name in missing) return null }
+        return try {
+            context.assets.open("art3d/$name.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()?.also { cache.put(name, it) }
+        } catch (_: Exception) {
+            synchronized(missing) { missing.add(name) }
+            null
         }
-        val bmp = Bitmap.createBitmap(px, res, res, Bitmap.Config.ARGB_8888).asImageBitmap()
-        cache.put(k, bmp)
-        return bmp
     }
 }
 
-/** Shape silhouette tinted with [color], built off the main thread. */
+/**
+ * A 3D object's thumbnail: the level's object (or [shapeId]) in full colour, or a soft
+ * [color] silhouette when [locked]. Falls back to a drawn badge if the art is missing.
+ */
 @Composable
-fun ShapeThumb(level: Int?, shapeId: String?, color: Color, size: Dp, modifier: Modifier = Modifier) {
-    var img by remember(level, shapeId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(level, shapeId) {
-        img = withContext(Dispatchers.Default) {
-            if (level != null) Silhouettes.forLevel(level) else Silhouettes.forShape(shapeId ?: "circle")
-        }
+fun ShapeThumb(level: Int?, shapeId: String?, color: Color, size: Dp, modifier: Modifier = Modifier, locked: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val id = shapeId ?: level?.let { LevelGenerator.spec(it).shapeId } ?: "sphere"
+    var img by remember(id) { mutableStateOf<ImageBitmap?>(null) }
+    var tried by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        img = withContext(Dispatchers.IO) { ObjectArt.load(context, "obj_$id") }
+        tried = true
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        img?.let {
-            Image(it, null, Modifier.size(size), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(color),
-                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        val i = img
+        if (i != null) {
+            Image(
+                i, null, Modifier.size(size),
+                colorFilter = if (locked) androidx.compose.ui.graphics.ColorFilter.tint(color) else null,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+            )
+        } else if (tried) {
+            Canvas(Modifier.size(size * 0.82f)) {
+                val r = this.size.minDimension / 2f
+                drawCircle(if (locked) color else color.copy(alpha = 0.9f), r)
+                drawCircle(Color.White.copy(alpha = 0.35f), r * 0.45f, Offset(r * 0.7f, r * 0.62f))
+            }
         }
     }
 }

@@ -7,18 +7,15 @@ import com.ngstudio.paperclash2.engine.core.MathX
 import com.ngstudio.paperclash2.engine.core.Rng
 import com.ngstudio.paperclash2.engine.level.LevelSpec
 import com.ngstudio.paperclash2.engine.level.Mode
-import com.ngstudio.paperclash2.engine.shape.Arena
+import com.ngstudio.paperclash2.engine.surface.Planet
 import com.ngstudio.paperclash2.engine.world.Cause
 import com.ngstudio.paperclash2.engine.world.Hazard
 import com.ngstudio.paperclash2.engine.world.PickupType
 import com.ngstudio.paperclash2.engine.world.Player
 import com.ngstudio.paperclash2.engine.world.World
 import com.ngstudio.paperclash2.engine.world.WorldEvent
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Optional pre-level boosts the player can bring. */
@@ -47,17 +44,17 @@ class SessionResult(
 
 /** What the HUD, sound and effects need to know about; drained by the app every frame. */
 sealed class SessionEvent {
-    class Capture(val player: Int, val gained: Int, val serial: Int, val x: Float, val y: Float, val combo: Int, val human: Boolean) : SessionEvent()
-    class Snip(val victim: Int, val killer: Int, val cause: Cause, val x: Float, val y: Float, val human: Boolean) : SessionEvent()
+    class Capture(val player: Int, val gained: Int, val serial: Int, val x: Float, val y: Float, val z: Float, val combo: Int, val human: Boolean) : SessionEvent()
+    class Snip(val victim: Int, val killer: Int, val cause: Cause, val x: Float, val y: Float, val z: Float, val human: Boolean) : SessionEvent()
     class HumanDown(val killerName: String?, val cause: Cause, val canRevive: Boolean) : SessionEvent()
     object Revived : SessionEvent()
     class StarEarned(val stars: Int) : SessionEvent()
     object GoalReached : SessionEvent()
-    class Picked(val player: Int, val type: PickupType, val x: Float, val y: Float, val human: Boolean) : SessionEvent()
-    class PickupSpawned(val type: PickupType, val x: Float, val y: Float) : SessionEvent()
+    class Picked(val player: Int, val type: PickupType, val x: Float, val y: Float, val z: Float, val human: Boolean) : SessionEvent()
+    class PickupSpawned(val type: PickupType, val x: Float, val y: Float, val z: Float) : SessionEvent()
     class TimeWarning(val seconds: Int) : SessionEvent()
     object InkReady : SessionEvent()
-    class InkBurst(val x: Float, val y: Float) : SessionEvent()
+    class InkBurst(val x: Float, val y: Float, val z: Float) : SessionEvent()
     object LeftLand : SessionEvent()
     object BossDown : SessionEvent()
     class Respawn(val player: Int) : SessionEvent()
@@ -71,7 +68,7 @@ sealed class SessionEvent {
  */
 class GameSession(
     val spec: LevelSpec,
-    val arena: Arena,
+    val planet: Planet,
     humanName: String,
     humanStyle: Int,
     val boosters: Boosters,
@@ -80,7 +77,7 @@ class GameSession(
     enum class State { READY, PLAYING, DOWN, ENDED }
 
     private val rng = Rng(seed)
-    val world = World(arena, rng.fork(11))
+    val world = World(planet, rng.fork(11))
     private val paths = PathFinder(world)
     val human: Player
     private val brains = arrayOfNulls<BotBrain>(World.MAX_PLAYERS + 1)
@@ -118,16 +115,18 @@ class GameSession(
     private var humanCause: Cause? = null
     private var hunted = false
 
-    /** Steering request from the input (radians), NaN when the finger is up. */
-    @Volatile
-    var steerAngle = Float.NaN
+    /** Steering request: a world direction the player wants to head toward; [steering] = finger down. */
+    var steering = false
+    var steerX = 0f
+    var steerY = 0f
+    var steerZ = 0f
 
     val events = ArrayList<SessionEvent>()
 
     private var lastCapture = -10f
     private var pickupTimer = spec.firstPowerUpAt
     private var warned10 = false
-    private val inkCapacity = max(60f, arena.area * 0.05f)
+    private val inkCapacity = max(60f, planet.area * 0.05f)
 
     init {
         world.allowRivalPickups = spec.rivalsUsePowerUps
@@ -154,11 +153,11 @@ class GameSession(
             brain.humanId = human.id
             brains[p.id] = brain
         }
-        val spawns = arena.spawns
+        val spawns = planet.spawns
         world.spawnAt(human, spawns[0], radius)
         for (k in 1 until world.players.size) {
             val p = world.players[k]
-            val cell = if (k < spawns.size) spawns[k] else world.findSpawnCell(spec.startRadius, human.x, human.y, 14f)
+            val cell = if (k < spawns.size) spawns[k] else world.findSpawnCell(spec.startRadius, human.x, human.y, human.z, 14f)
             world.spawnAt(p, cell, if (p.isBoss) spec.startRadius + 1 else spec.startRadius)
         }
         if (boosters.shieldStart) human.shieldTime = 6f
@@ -183,9 +182,12 @@ class GameSession(
     fun step(dt: Float) {
         if (state != State.PLAYING) return
         time += dt
-        val a = steerAngle
-        human.steered = !a.isNaN()
-        if (human.steered) human.targetAngle = a
+        human.steered = steering
+        if (steering) {
+            human.tx = steerX
+            human.ty = steerY
+            human.tz = steerZ
+        }
         autopilot?.update(dt)
         for (id in 2..world.players.size) brains[id]?.update(dt)
         world.tick(dt)
@@ -212,7 +214,7 @@ class GameSession(
             when (val e = list[i]) {
                 is WorldEvent.Captured -> onCaptured(e)
                 is WorldEvent.Snipped -> onSnipped(e)
-                is WorldEvent.Picked -> events.add(SessionEvent.Picked(e.player, e.type, e.x, e.y, e.player == human.id))
+                is WorldEvent.Picked -> events.add(SessionEvent.Picked(e.player, e.type, e.x, e.y, e.z, e.player == human.id))
                 is WorldEvent.LeftLand -> if (e.player == human.id) events.add(SessionEvent.LeftLand)
                 is WorldEvent.Spawned -> {}
             }
@@ -233,13 +235,13 @@ class GameSession(
                 if (ink >= 1f) events.add(SessionEvent.InkReady)
             }
         }
-        events.add(SessionEvent.Capture(e.player, e.gained, e.serial, e.x, e.y, if (mine) combo else 0, mine))
+        events.add(SessionEvent.Capture(e.player, e.gained, e.serial, e.x, e.y, e.z, if (mine) combo else 0, mine))
     }
 
     private fun onSnipped(e: WorldEvent.Snipped) {
         val victim = world.player(e.victim)
         val humanInvolved = e.victim == human.id || e.killer == human.id
-        events.add(SessionEvent.Snip(e.victim, e.killer, e.cause, e.x, e.y, humanInvolved))
+        events.add(SessionEvent.Snip(e.victim, e.killer, e.cause, e.x, e.y, e.z, humanInvolved))
         if (victim.isHuman) {
             humanCause = e.cause
             hunted = e.killer > 1 && brains[e.killer]?.isChasing == true
@@ -277,7 +279,7 @@ class GameSession(
             if (p.respawnTimer > 0f || timeLeft < 6f) continue
             p.respawnTimer = 0f
             val r = if (p.isBoss) spec.startRadius + 1 else 3
-            val cell = world.findSpawnCell(r, human.x, human.y, 16f)
+            val cell = world.findSpawnCell(r, human.x, human.y, human.z, 16f)
             if (cell < 0) continue
             world.spawnAt(p, cell, r)
             brains[p.id]?.reset()
@@ -295,18 +297,18 @@ class GameSession(
         pickupTimer = spec.powerUpEvery * rng.range(0.8f, 1.2f)
         if (world.activePickups() >= spec.maxPowerUps) return
         val type = spec.powerUps[rng.nextInt(spec.powerUps.size)]
-        val roomy = arena.roomy
-        if (roomy.isEmpty()) return
+        val grid = planet.grid
         var best = -1
         var bestScore = -Float.MAX_VALUE
         for (t in 0 until 40) {
-            val c = roomy[rng.nextInt(roomy.size)]
+            val c = rng.nextInt(planet.cells)
             if (world.trail[c] != 0) continue
-            val x = c % arena.size + 0.5f
-            val y = c / arena.size + 0.5f
-            val dh = sqrt(MathX.dist2(x, y, human.x, human.y))
+            val x = grid.cx[c]
+            val y = grid.cy[c]
+            val z = grid.cz[c]
+            val dh = planet.dist(x, y, z, human.x, human.y, human.z)
             var near = 99f
-            for (pk in world.pickups) if (pk.alive) near = min(near, sqrt(MathX.dist2(x, y, pk.x, pk.y)))
+            for (pk in world.pickups) if (pk.alive) near = min(near, planet.dist(x, y, z, pk.x, pk.y, pk.z))
             if (near < 6f) continue
             var score = -kotlin.math.abs(dh - 14f) + rng.nextFloat() * 4f
             if (world.owner[c] == human.id) score -= 6f
@@ -316,24 +318,24 @@ class GameSession(
             }
         }
         if (best < 0) return
-        val x = best % arena.size + 0.5f
-        val y = best / arena.size + 0.5f
-        world.addPickup(type, x, y)
-        events.add(SessionEvent.PickupSpawned(type, x, y))
+        val x = grid.cx[best]
+        val y = grid.cy[best]
+        val z = grid.cz[best]
+        world.addPickup(type, x, y, z)
+        events.add(SessionEvent.PickupSpawned(type, x, y, z))
     }
 
     private fun placeStars(count: Int) {
-        val size = arena.size
+        val grid = planet.grid
         val cand = ArrayList<Int>()
-        for (i in arena.mask.indices) if (arena.mask[i] && arena.dist[i] >= 2f && world.owner[i] == 0) cand.add(i)
+        for (i in 0 until planet.cells) if (world.owner[i] == 0) cand.add(i)
         if (cand.isEmpty()) return
-        val chosen = ArrayList<Int>()
         val minD = FloatArray(cand.size) { Float.MAX_VALUE }
         // Seed distances with every plane's start so stars sit out in the open.
         for (p in world.players) {
             for (k in cand.indices) {
                 val c = cand[k]
-                val d = MathX.dist2(c % size + 0.5f, c / size + 0.5f, p.x, p.y)
+                val d = chord2(grid.cx[c], grid.cy[c], grid.cz[c], p.x, p.y, p.z)
                 if (d < minD[k]) minD[k] = d
             }
         }
@@ -349,62 +351,49 @@ class GameSession(
             }
             if (best < 0) return
             val c = cand[best]
-            chosen += c
-            val cx = c % size + 0.5f
-            val cy = c / size + 0.5f
-            world.addPickup(PickupType.STAR, cx, cy)
+            val cx = grid.cx[c]
+            val cy = grid.cy[c]
+            val cz = grid.cz[c]
+            world.addPickup(PickupType.STAR, cx, cy, cz)
             for (k in cand.indices) {
                 val o = cand[k]
-                val d = MathX.dist2(o % size + 0.5f, o / size + 0.5f, cx, cy)
+                val d = chord2(grid.cx[o], grid.cy[o], grid.cz[o], cx, cy, cz)
                 if (d < minD[k]) minD[k] = d
             }
         }
     }
 
+    private fun chord2(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float): Float {
+        val dx = ax - bx
+        val dy = ay - by
+        val dz = az - bz
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    /** A scissor rolling along a great circle that passes well clear of the player's start. */
     private fun makeHazard(): Hazard? {
-        val roomy = arena.roomy
-        if (roomy.isEmpty()) return null
-        val size = arena.size
+        val r = planet.meanR
         for (attempt in 0 until 80) {
-            val c = roomy[rng.nextInt(roomy.size)]
-            if (arena.dist[c] < 7f) continue
-            val cx = c % size + 0.5f
-            val cy = c / size + 0.5f
-            if (MathX.dist2(cx, cy, human.x, human.y) < 16f * 16f) continue
-            val r = rng.range(5f, 10f)
-            val n = 4 + rng.nextInt(3)
-            val pts = FloatArray(n * 2)
-            var ok = true
-            val phase = rng.nextFloat() * 6.28f
-            for (k in 0 until n) {
-                val a = phase + k * 2.0 * PI / n
-                val rr = r * rng.range(0.75f, 1.25f)
-                val x = cx + (cos(a) * rr).toFloat()
-                val y = cy + (sin(a) * rr).toFloat()
-                if (!world.isOpen(x, y) || arena.dist[world.idx(x.toInt(), y.toInt())] < 2.5f) {
-                    ok = false
-                    break
-                }
-                pts[k * 2] = x
-                pts[k * 2 + 1] = y
-            }
-            if (!ok) continue
-            for (k in 0 until n) {
-                val ax = pts[k * 2]
-                val ay = pts[k * 2 + 1]
-                val bx = pts[((k + 1) % n) * 2]
-                val by = pts[((k + 1) % n) * 2 + 1]
-                val len = sqrt(MathX.dist2(ax, ay, bx, by))
-                val steps = max(1, (len / 0.7f).toInt())
-                for (s in 0..steps) {
-                    val t = s / steps.toFloat()
-                    val x = ax + (bx - ax) * t
-                    val y = ay + (by - ay) * t
-                    if (!world.isOpen(x, y) || arena.dist[world.idx(x.toInt(), y.toInt())] < 1.5f) ok = false
-                }
-            }
-            if (!ok) continue
-            return Hazard(pts, spec.hazardSpeed)
+            var ax = rng.range(-1f, 1f)
+            var ay = rng.range(-1f, 1f)
+            var az = rng.range(-1f, 1f)
+            val al = sqrt(ax * ax + ay * ay + az * az)
+            if (al < 0.2f || al > 1f) continue
+            ax /= al; ay /= al; az /= al
+            // the circle's nearest approach to the player: asin(|h·a|)·R
+            val near = kotlin.math.asin(kotlin.math.abs(human.x * ax + human.y * ay + human.z * az).coerceIn(0f, 1f)) * r
+            if (near < 9f) continue
+            // any start point on the circle: a unit vector perpendicular to the axis
+            var sx = ay * 0.3f - az * 0.9f
+            var sy = az * 0.1f - ax * 0.3f
+            var sz = ax * 0.9f - ay * 0.1f
+            val sl = sqrt(sx * sx + sy * sy + sz * sz)
+            if (sl < 1e-3f) continue
+            sx /= sl; sy /= sl; sz /= sl
+            val h = Hazard(ax, ay, az, sx, sy, sz, spec.hazardSpeed / r * rng.sign())
+            h.angle = rng.nextFloat() * 6.28f
+            h.update(0f)
+            return h
         }
         return null
     }
@@ -501,9 +490,9 @@ class GameSession(
     fun useInk(): Boolean {
         if (!spec.inkEnabled || ink < 1f || state != State.PLAYING || !human.alive) return false
         ink = 0f
-        world.claimDisc(human, human.x, human.y, INK_RADIUS)
+        world.claimDisc(human, human.x, human.y, human.z, INK_RADIUS)
         human.shieldTime = max(human.shieldTime, 2f)
-        events.add(SessionEvent.InkBurst(human.x, human.y))
+        events.add(SessionEvent.InkBurst(human.x, human.y, human.z))
         drainWorld()
         updateGoal()
         return true

@@ -34,25 +34,28 @@ class GameSurfaceView(context: Context, controller: GameController, msaa: Boolea
         }
     }
 
-    /** RGB888 + 16-bit depth, 4× MSAA when asked for and available, ES 3 renderable. */
+    /** RGB888 + 24-bit depth (16 as a fallback), 4× MSAA when asked for and available, ES 3 renderable. */
     private class ConfigChooser(private val msaa: Boolean) : EGLConfigChooser {
         override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
-            if (msaa) pick(egl, display, 4)?.let { return it }
-            pick(egl, display, 0)?.let { return it }
+            // 24-bit depth keeps the paint layers apart from the object at every distance
+            if (msaa) pick(egl, display, 4, 24)?.let { return it }
+            pick(egl, display, 0, 24)?.let { return it }
+            if (msaa) pick(egl, display, 4, 16)?.let { return it }
+            pick(egl, display, 0, 16)?.let { return it }
             val any = arrayOfNulls<EGLConfig>(1)
             val n = IntArray(1)
             egl.eglChooseConfig(display, intArrayOf(EGL10.EGL_RENDERABLE_TYPE, ES3_BIT, EGL10.EGL_NONE), any, 1, n)
             return any[0] ?: throw IllegalStateException("No OpenGL ES 3 config")
         }
 
-        private fun pick(egl: EGL10, display: EGLDisplay, samples: Int): EGLConfig? {
+        private fun pick(egl: EGL10, display: EGLDisplay, samples: Int, depth: Int): EGLConfig? {
             val attrs = if (samples > 0) intArrayOf(
                 EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
-                EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, ES3_BIT,
+                EGL10.EGL_DEPTH_SIZE, depth, EGL10.EGL_RENDERABLE_TYPE, ES3_BIT,
                 EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, samples, EGL10.EGL_NONE,
             ) else intArrayOf(
                 EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
-                EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, ES3_BIT, EGL10.EGL_NONE,
+                EGL10.EGL_DEPTH_SIZE, depth, EGL10.EGL_RENDERABLE_TYPE, ES3_BIT, EGL10.EGL_NONE,
             )
             val count = IntArray(1)
             if (!egl.eglChooseConfig(display, attrs, null, 0, count) || count[0] == 0) return null

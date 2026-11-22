@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.sp
 import com.ngstudio.paperclash2.R
 import com.ngstudio.paperclash2.audio.Sfx
 import com.ngstudio.paperclash2.data.Progress
-import com.ngstudio.paperclash2.engine.shape.ShapeCategory
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidCategory
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.ui.AppState
 import com.ngstudio.paperclash2.ui.LocalFx
 import com.ngstudio.paperclash2.ui.art.ShapeThumb
@@ -59,12 +59,12 @@ import com.ngstudio.paperclash2.ui.components.darken
 import com.ngstudio.paperclash2.ui.theme.PC
 import com.ngstudio.paperclash2.ui.theme.Type
 
-private fun catColor(c: ShapeCategory) = when (c) {
-    ShapeCategory.GEOMETRY -> PC.Sky
-    ShapeCategory.NATURE -> PC.Mint
-    ShapeCategory.ANIMALS -> PC.Coral
-    ShapeCategory.OBJECTS -> PC.Grape
-    ShapeCategory.SPACE -> PC.SkyDark
+private fun catColor(c: SolidCategory) = when (c) {
+    SolidCategory.BASICS -> PC.Sky
+    SolidCategory.TREATS -> PC.Mint
+    SolidCategory.ANIMALS -> PC.Coral
+    SolidCategory.THINGS -> PC.Grape
+    SolidCategory.SKY -> PC.SkyDark
 }
 
 /** Sticker album: one sticker per shape; paper, then silver (3★) and gold (3★ on five levels). */
@@ -72,19 +72,19 @@ private fun catColor(c: ShapeCategory) = when (c) {
 fun AlbumTab(state: AppState) {
     val save by state.save.state.collectAsState()
     val fx = LocalFx.current
-    var cat by remember { mutableStateOf(ShapeCategory.GEOMETRY) }
-    val shapes = ShapeLibrary.all.filter { it.category == cat }
+    var cat by remember { mutableStateOf(SolidCategory.BASICS) }
+    val shapes = SolidLibrary.all.filter { it.category == cat }
     val got = shapes.count { (save.album[it.id] ?: 0) > 0 }
     PaperBackground(base = Color(0xFFF7EEDC)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedText("STICKER ALBUM", Type.title.copy(color = Color.White), outline = PC.Ink, width = 9f)
                 Spacer(Modifier.weight(1f))
-                Text("${save.album.size}/${ShapeLibrary.all.size}", style = Type.heading)
+                Text("${save.album.size}/${SolidLibrary.all.size}", style = Type.heading)
             }
             VSpace(10.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShapeCategory.entries.forEach { c ->
+                SolidCategory.entries.forEach { c ->
                     val on = c == cat
                     Text(
                         c.title, style = Type.label.copy(color = if (on) Color.White else PC.Ink),
@@ -148,7 +148,7 @@ private fun Sticker(id: String, name: String, tier: Int, color: Color) {
                 .border(if (tier > 0) 3.dp else 2.dp, if (tier > 0) Color.White else Color(0xFFCFC6B4), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            ShapeThumb(null, id, if (tier == 0) Color(0xFFC9C0AE) else color, 70.dp)
+            ShapeThumb(null, id, Color(0xFFC9C0AE), 70.dp, locked = tier == 0)
             if (tier == 0) Text("?", style = Type.title.copy(color = Color.White, fontSize = 30.sp))
             if (tier >= 2) Image(painterResource(R.drawable.ic_star), null, Modifier.size(22.dp).align(Alignment.TopEnd).padding(2.dp))
         }

@@ -1,8 +1,10 @@
 package com.ngstudio.paperclash2.engine
 
 import com.ngstudio.paperclash2.engine.core.Rng
-import com.ngstudio.paperclash2.engine.shape.Arena
-import com.ngstudio.paperclash2.engine.shape.ArenaBuilder
+import com.ngstudio.paperclash2.engine.surface.CubeGrid
+import com.ngstudio.paperclash2.engine.surface.Planet
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidVariant
 import com.ngstudio.paperclash2.engine.world.Cause
 import com.ngstudio.paperclash2.engine.world.Player
 import com.ngstudio.paperclash2.engine.world.World
@@ -12,221 +14,164 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorldRulesTest {
-    private fun squareArena(size: Int = 48, holeAt: Pair<Int, Int>? = null): Arena {
-        val mask = BooleanArray(size * size) { i ->
-            val x = i % size
-            val y = i / size
-            x in 3 until size - 3 && y in 3 until size - 3
-        }
-        if (holeAt != null) {
-            for (y in holeAt.second - 1..holeAt.second + 1) for (x in holeAt.first - 1..holeAt.first + 1) mask[y * size + x] = false
-        }
-        val dist = ArenaBuilder.distanceToWall(mask, size)
-        return Arena(size, mask, dist, intArrayOf(24 * size + 24, 10 * size + 10), "test", 10f)
-    }
+    private val n = 24
+    private val face = 4 // +Z: inside one face the cells form a plain n×n grid
 
-    private fun path(vararg xy: Int) = xy
+    private fun planet(id: String = "sphere") = Planet(SolidLibrary.byId(id), SolidLibrary.shape(id), CubeGrid.of(n), SolidVariant(), 2, 3, 7)
 
-    /** Cells walked in a straight line from (x0,y0) to (x1,y1) inclusive of the end, exclusive of the start. */
-    private fun line(x0: Int, y0: Int, x1: Int, y1: Int): IntArray {
+    private fun cell(i: Int, j: Int) = face * n * n + j * n + i
+
+    /** Cells walked in a straight line on the face from (x0, y0) to (x1, y1), excluding the start. */
+    private fun line(x0: Int, y0: Int, x1: Int, y1: Int): List<Int> {
         val out = ArrayList<Int>()
         var x = x0
         var y = y0
         while (x != x1 || y != y1) {
             if (x != x1) x += if (x1 > x) 1 else -1 else y += if (y1 > y) 1 else -1
-            out += x
-            out += y
+            out += cell(x, y)
         }
-        return out.toIntArray()
+        return out
     }
 
     private fun walk(world: World, p: Player, vararg corners: Int) {
-        var cx = p.cellX
-        var cy = p.cellY
+        val g = world.grid
+        var cx = g.col(p.cell)
+        var cy = g.row(p.cell)
         var k = 0
         while (k < corners.size) {
-            world.walkForTest(p, line(cx, cy, corners[k], corners[k + 1]))
+            world.walkForTest(p, line(cx, cy, corners[k], corners[k + 1]).toIntArray())
             cx = corners[k]
             cy = corners[k + 1]
             k += 2
         }
     }
 
-    /** Independent check: no unowned playable cell may be enclosed by [id]'s land. */
-    private fun assertNoEnclosedHoles(world: World, id: Int) {
-        val n = world.size
-        val reach = BooleanArray(n * n)
-        val queue = ArrayDeque<Int>()
-        for (i in 0 until n * n) {
-            val x = i % n
-            val y = i / n
-            if ((x == 0 || y == 0 || x == n - 1 || y == n - 1) && world.owner[i] != id) {
-                reach[i] = true
-                queue.add(i)
-            }
-        }
-        while (queue.isNotEmpty()) {
-            val i = queue.removeFirst()
-            val x = i % n
-            val y = i / n
-            for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
-                val nx = x + dx
-                val ny = y + dy
-                if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue
-                val j = ny * n + nx
-                if (!reach[j] && world.owner[j] != id) {
-                    reach[j] = true
-                    queue.add(j)
+    @Test
+    fun gridIsASoundClosedSurface() {
+        for (size in listOf(12, 21, 33, 48)) {
+            val g = CubeGrid(size)
+            for (c in 0 until g.cells) {
+                assertEquals("centre of $c maps back", c, g.cellOf(g.cx[c], g.cy[c], g.cz[c]))
+                val seen = HashSet<Int>()
+                for (k in 0..3) {
+                    val m = g.nbr[c * 4 + k]
+                    assertTrue("$c neighbour $m distinct", m != c && seen.add(m))
+                    assertTrue("$c ↔ $m symmetric (n=$size)", g.isNeighbour(m, c))
                 }
             }
-        }
-        for (i in 0 until n * n) {
-            if (world.playable[i] && world.owner[i] != id) assertTrue("cell ${i % n},${i / n} is enclosed but not owned", reach[i])
-        }
-    }
-
-    private fun assertCountsConsistent(world: World) {
-        val counted = IntArray(World.MAX_PLAYERS + 1)
-        for (i in world.owner.indices) {
-            val o = world.owner[i]
-            if (o > 0) {
-                assertTrue("land on a wall at $i", world.playable[i])
-                counted[o]++
+            // everything reachable
+            val seen = BooleanArray(g.cells)
+            val q = ArrayDeque<Int>()
+            q.add(0)
+            seen[0] = true
+            var count = 1
+            while (q.isNotEmpty()) {
+                val c = q.removeFirst()
+                for (k in 0..3) {
+                    val m = g.nbr[c * 4 + k]
+                    if (!seen[m]) {
+                        seen[m] = true
+                        count++
+                        q.add(m)
+                    }
+                }
             }
+            assertEquals(g.cells, count)
         }
-        for (id in 1..World.MAX_PLAYERS) assertEquals("count for $id", counted[id], world.counts[id])
     }
 
     @Test
-    fun loopCapturesRectangleAndInside() {
-        val arena = squareArena()
-        val world = World(arena, Rng(1))
-        val p = Player(1, "A", 0, true)
+    fun spawnClaimsARoundDisc() {
+        val world = World(planet(), Rng(1))
+        val p = Player(1, "me", 0, true)
         world.addPlayer(p)
-        world.spawnAt(p, 24 * arena.size + 24, 3)
-        val before = world.counts[1]
-        walk(world, p, 24, 34, 34, 34, 34, 24, 26, 24)
+        world.spawnAt(p, cell(12, 12), 3)
         assertTrue(p.alive)
-        assertEquals(0, p.trail.size)
-        for (y in 24..34) for (x in 24..34) assertEquals("cell $x,$y", 1, world.owner[y * arena.size + x])
-        assertTrue(world.counts[1] > before + 100)
-        assertNoEnclosedHoles(world, 1)
-        assertCountsConsistent(world)
+        assertEquals(cell(12, 12), p.cell)
+        assertTrue("disc size ${world.counts[1]}", world.counts[1] in 25..45)
+        for (j in 11..13) for (i in 11..13) assertEquals(1, world.owner[cell(i, j)])
     }
 
     @Test
-    fun crossingOwnRibbonIsSafe() {
-        val arena = squareArena()
-        val world = World(arena, Rng(2))
-        val p = Player(1, "A", 0, true)
+    fun closingALoopPaintsTheInsideOnly() {
+        val world = World(planet(), Rng(2))
+        val p = Player(1, "me", 0, true)
         world.addPlayer(p)
-        world.spawnAt(p, 24 * arena.size + 24, 3)
-        // Out, a figure that crosses itself, then home.
-        walk(world, p, 24, 36, 30, 36, 30, 32, 20, 32, 20, 24, 22, 24)
-        assertTrue(p.alive)
-        assertNoEnclosedHoles(world, 1)
-        assertCountsConsistent(world)
+        world.spawnAt(p, cell(8, 8), 2)
+        walk(world, p, 8, 18, 18, 18, 18, 8, 9, 8)
+        assertFalse("ribbon closed", p.hasTrail)
+        for (j in 10..17) for (i in 10..17) assertEquals("inside $i,$j", 1, world.owner[cell(i, j)])
+        // the rest of the object stays free: the other side of the loop is the big side
+        assertEquals(0, world.owner[(5 * n * n) + n * n / 2])
+        assertTrue(world.percent(1) < 15f)
     }
 
     @Test
-    fun arenaEdgeDoesNotCloseALoop() {
-        val arena = squareArena()
-        val world = World(arena, Rng(3))
-        val p = Player(1, "A", 0, true)
-        world.addPlayer(p)
-        world.spawnAt(p, 14 * arena.size + 24, 3)
-        // The ribbon touches the bottom wall twice. The pocket between ribbon and wall is open
-        // to the outside through the wall, so it stays unclaimed; the pocket closed by ribbon
-        // and land is claimed.
-        walk(world, p, 24, 3, 24, 7, 30, 7, 30, 3, 30, 11, 25, 11)
-        assertTrue(p.alive)
-        assertEquals(0, p.trail.size)
-        assertEquals("pocket against the wall", 0, world.owner[5 * arena.size + 27])
-        assertEquals("pocket closed by land", 1, world.owner[9 * arena.size + 27])
-        assertNoEnclosedHoles(world, 1)
-        assertCountsConsistent(world)
-    }
-
-    @Test
-    fun snippingARibbonPopsItsOwnerAndStealsTheLand() {
-        val arena = squareArena()
-        val world = World(arena, Rng(4))
-        val a = Player(1, "A", 0, true)
-        val b = Player(2, "B", 1, false)
-        world.addPlayer(a)
-        world.addPlayer(b)
-        world.spawnAt(a, 24 * arena.size + 24, 3)
-        world.spawnAt(b, 10 * arena.size + 10, 3)
-        val bLand = world.counts[2]
-        walk(world, b, 10, 17, 18, 17)
-        assertTrue(b.trail.size > 5)
-        // A flies down across B's ribbon.
-        walk(world, a, 15, 24, 15, 15)
-        assertFalse(b.alive)
-        assertEquals(Cause.SNIPPED, b.deathCause)
-        assertEquals(1, b.killer)
+    fun crossingARibbonPopsItsOwner() {
+        val world = World(planet(), Rng(3))
+        val me = Player(1, "me", 0, true)
+        val rival = Player(2, "rival", 1, false)
+        world.addPlayer(me)
+        world.addPlayer(rival)
+        world.spawnAt(me, cell(4, 12), 2)
+        world.spawnAt(rival, cell(19, 4), 2)
+        walk(world, rival, 19, 14, 12, 14)
+        assertTrue(rival.hasTrail)
+        walk(world, me, 9, 12, 15, 12, 15, 16)
+        assertFalse(rival.alive)
+        assertEquals(Cause.SNIPPED, rival.deathCause)
         assertEquals(0, world.counts[2])
-        assertTrue(world.counts[1] >= bLand)
-        assertCountsConsistent(world)
+        assertTrue("the snipper takes the land", world.counts[1] > 30)
     }
 
     @Test
-    fun shieldBlocksASnip() {
-        val arena = squareArena()
-        val world = World(arena, Rng(5))
-        val a = Player(1, "A", 0, true)
-        val b = Player(2, "B", 1, false)
-        world.addPlayer(a)
-        world.addPlayer(b)
-        world.spawnAt(a, 24 * arena.size + 24, 3)
-        world.spawnAt(b, 10 * arena.size + 10, 3)
-        walk(world, b, 10, 17, 18, 17)
-        b.shieldTime = 3f
-        walk(world, a, 15, 24, 15, 15)
-        assertTrue(b.alive)
-        assertCountsConsistent(world)
+    fun crossingYourOwnRibbonIsSafe() {
+        val world = World(planet(), Rng(4))
+        val p = Player(1, "me", 0, true)
+        world.addPlayer(p)
+        world.spawnAt(p, cell(4, 4), 2)
+        walk(world, p, 4, 12, 10, 12, 10, 9, 2, 9)
+        assertTrue(p.alive)
     }
 
     @Test
-    fun surroundingAllLandPopsTheOwner() {
-        val arena = squareArena()
-        val world = World(arena, Rng(6))
-        val a = Player(1, "A", 0, true)
-        val b = Player(2, "B", 1, false)
-        world.addPlayer(a)
-        world.addPlayer(b)
-        world.spawnAt(a, 24 * arena.size + 24, 2)
-        world.spawnAt(b, 24 * arena.size + 34, 1)
-        // A draws a big box around B's small patch.
-        walk(world, a, 24, 29, 39, 29, 39, 19, 24, 19, 24, 23)
-        assertFalse(b.alive)
-        assertEquals(Cause.SURROUNDED, b.deathCause)
-        assertNoEnclosedHoles(world, 1)
-        assertCountsConsistent(world)
+    fun enclosedRivalWithNoLandPops() {
+        val world = World(planet(), Rng(5))
+        val me = Player(1, "me", 0, true)
+        val rival = Player(2, "rival", 1, false)
+        world.addPlayer(me)
+        world.addPlayer(rival)
+        world.spawnAt(me, cell(4, 4), 2)
+        world.spawnAt(rival, cell(12, 12), 1)
+        walk(world, me, 4, 18, 18, 18, 18, 4, 5, 4)
+        assertFalse(rival.alive)
+        assertEquals(Cause.SURROUNDED, rival.deathCause)
     }
 
     @Test
-    fun randomLoopsKeepInvariants() {
-        val rng = Rng(77)
-        repeat(30) { round ->
-            val arena = squareArena(64, if (round % 3 == 0) 40 to 40 else null)
-            val world = World(arena, Rng(round.toLong()))
-            val p = Player(1, "A", 0, true)
+    fun unsteeredPlanesFlyRoundEveryObjectWithoutStalling() {
+        for (def in SolidLibrary.all) {
+            val pl = Planet(def, SolidLibrary.shape(def.id), CubeGrid.of(21), SolidVariant(30f, 20f, 10f), 1, 3, 3)
+            val world = World(pl, Rng(9))
+            val p = Player(1, "me", 0, true)
             world.addPlayer(p)
-            world.spawnAt(p, 32 * arena.size + 32, 3)
-            repeat(12) {
-                if (!p.alive) return@repeat
-                // From the current cell, wander out in a random rectangle and come back to the start cell.
-                val sx = p.cellX
-                val sy = p.cellY
-                val w = rng.nextInt(3, 14) * (if (rng.chance(0.5f)) 1 else -1)
-                val h = rng.nextInt(3, 14) * (if (rng.chance(0.5f)) 1 else -1)
-                val x1 = (sx + w).coerceIn(4, arena.size - 5)
-                val y1 = (sy + h).coerceIn(4, arena.size - 5)
-                walk(world, p, sx, y1, x1, y1, x1, sy, sx, sy)
-                assertNoEnclosedHoles(world, 1)
-                assertCountsConsistent(world)
+            world.spawnAt(p, pl.spawns[0], pl.cells) // the whole object is home: no ribbon, no pop
+            val rng = Rng(def.id.hashCode().toLong())
+            var lastCell = p.cell
+            var moves = 0
+            for (tick in 0 until 60 * 30) {
+                if (tick % 90 == 0) {
+                    p.tx = rng.range(-1f, 1f); p.ty = rng.range(-1f, 1f); p.tz = rng.range(-1f, 1f)
+                }
+                world.tick(1f / 60f)
+                assertTrue(p.alive)
+                if (p.cell != lastCell) {
+                    moves++
+                    lastCell = p.cell
+                }
             }
+            // 30 s at 6.5 cells/s crosses well over 100 cells on every object
+            assertTrue("${def.id}: only $moves cell changes", moves > 100)
         }
     }
 }

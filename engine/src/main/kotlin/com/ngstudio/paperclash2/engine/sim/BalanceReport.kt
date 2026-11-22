@@ -21,9 +21,9 @@ class LevelStats(
 object Balance {
     fun stats(level: Int, pilot: BotProfile, seeds: Int, bank: Boolean = true): LevelStats {
         val spec = LevelGenerator.spec(level)
-        val arena = LevelGenerator.buildArena(spec)
+        val planet = LevelGenerator.buildPlanet(spec)
         val outcomes = IntStream.range(0, seeds).parallel().mapToObj { i ->
-            Simulator.run(spec, arena, pilot, 0x51D0L * 31 + level * 1009L + i * 7919L, bank)
+            Simulator.run(spec, planet, pilot, 0x51D0L * 31 + level * 1009L + i * 7919L, bank)
         }.collect(Collectors.toList())
         val wins = outcomes.filter { it.won }
         val times = wins.map { it.time }.sorted()

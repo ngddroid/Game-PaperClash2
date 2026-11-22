@@ -1,6 +1,6 @@
 package com.ngstudio.paperclash2.gl
 
-/** GLSL ES 3.00 sources for every pass. World units are grid cells, z is up. */
+/** GLSL ES 3.00 sources for every pass. World units ≈ cells; the object sits at the origin. */
 object Shaders {
     private const val HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
 
@@ -44,275 +44,193 @@ vec3 applyPattern(vec3 base, vec3 accent, int id, float m, float strength) {
 }
 """
 
-    // ------------------------------------------------------------------ world quads
+    /** 3D value noise (materials: felt, clay, marble, rock, wood). */
+    private const val NOISE3 = """
+float hash3(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise3(vec3 x) {
+    vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm3(vec3 x) { return noise3(x) * 0.6 + noise3(x * 2.03 + 7.1) * 0.3 + noise3(x * 4.1 + 3.3) * 0.1; }
+"""
 
-    const val QUAD_VS = HEAD + """
-layout(location = 0) in vec2 aPos;
-uniform mat4 uVP;
-uniform float uZ;
-out vec2 vWorld;
+    // ------------------------------------------------------------------ sky
+
+    /** Full-screen triangle; the sky gradient and its drifting decor. */
+    const val SKY_VS = HEAD + """
+out vec2 vUV;
 void main() {
-    vWorld = aPos;
-    gl_Position = uVP * vec4(aPos, uZ, 1.0);
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    vUV = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.9999, 1.0);
 }
 """
 
-    /** The 3D shape's surface mesh: position with height, and a normal per vertex. */
-    const val SURFACE_VS = HEAD + """
+    const val SKY_FS = HEAD + LIB + """
+in vec2 vUV;
+uniform vec3 uTop;
+uniform vec3 uBottom;
+uniform vec3 uDecor;
+uniform int uKind;
+uniform float uTime;
+uniform vec2 uScroll;
+uniform float uAspect;
+out vec4 frag;
+float blob(vec2 q, float r) { return 1.0 - smoothstep(r * 0.75, r, length(q)); }
+void main() {
+    vec2 uv = vUV;
+    vec3 c = mix(uBottom, uTop, smoothstep(0.0, 1.0, uv.y));
+    // soft glow behind the object
+    c += (uBottom - c) * 0.35 * (1.0 - smoothstep(0.0, 0.75, length((uv - vec2(0.5, 0.45)) * vec2(uAspect, 1.0))));
+    vec2 p = vec2(uv.x * uAspect, uv.y) + uScroll;
+    float a = 0.0;
+    if (uKind == 0) {          // clouds
+        vec2 q = p * vec2(1.6, 3.0) + vec2(uTime * 0.01, 0.0);
+        float n = vnoise(q) * 0.6 + vnoise(q * 2.1) * 0.3 + vnoise(q * 4.3) * 0.1;
+        a = smoothstep(0.58, 0.72, n) * 0.55;
+    } else if (uKind == 1 || uKind == 4 || uKind == 6 || uKind == 10 || uKind == 11) {
+        // bubbles rise (1, 4), snow falls (6), sparks and glints drift (10, 11)
+        float dir = (uKind == 6) ? -1.0 : 1.0;
+        for (int L = 0; L < 2; L++) {
+            float s = L == 0 ? 6.0 : 11.0;
+            vec2 q = p * s + vec2(0.0, -uTime * dir * (0.25 + 0.15 * float(L)));
+            vec2 cell = floor(q);
+            vec2 f = fract(q) - 0.5;
+            float h = hash(cell + float(L) * 7.0);
+            vec2 off = vec2(hash(cell + 3.1) - 0.5, hash(cell + 5.7) - 0.5) * 0.6;
+            float r = (uKind == 6 || uKind >= 10) ? 0.06 + 0.05 * h : 0.1 + 0.12 * h;
+            float b = h > 0.55 ? blob(f - off, r) : 0.0;
+            if (uKind == 1 || uKind == 4) b *= 0.55 + 0.45 * smoothstep(r * 0.5, r * 0.9, length(f - off));
+            if (uKind >= 10) b *= 0.5 + 0.5 * sin(uTime * 3.0 + h * 40.0);
+            a = max(a, b * (L == 0 ? 0.55 : 0.35));
+        }
+    } else if (uKind == 2) {   // leaves
+        vec2 q = p * 5.0 + vec2(uTime * 0.12, -uTime * 0.2);
+        vec2 cell = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float h = hash(cell);
+        float ang = h * 6.28 + uTime;
+        vec2 r = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * f;
+        a = h > 0.6 ? (1.0 - smoothstep(0.08, 0.1, length(r * vec2(1.0, 2.4)))) * 0.6 : 0.0;
+    } else if (uKind == 3) {   // warm dust
+        float n = vnoise(p * 2.5 + uTime * 0.03);
+        a = smoothstep(0.6, 0.9, n) * 0.25;
+    } else if (uKind == 5 || uKind == 9) {   // stars / nebula
+        vec2 q = p * 18.0;
+        vec2 cell = floor(q);
+        float h = hash(cell);
+        a = h > 0.93 ? blob(fract(q) - 0.5, 0.05 + 0.08 * fract(h * 13.0)) * (0.6 + 0.4 * sin(uTime * 2.0 + h * 50.0)) : 0.0;
+        if (uKind == 9) {
+            float n = vnoise(p * 1.4 + uTime * 0.01) * 0.7 + vnoise(p * 3.1) * 0.3;
+            c = mix(c, uDecor * 0.8, smoothstep(0.45, 0.85, n) * 0.35);
+        }
+    } else if (uKind == 7) {   // sunbeams
+        vec2 q = uv - vec2(0.85, 1.05);
+        float ang = atan(q.y, q.x);
+        a = smoothstep(0.6, 1.0, sin(ang * 9.0 + uTime * 0.2)) * 0.18 * (1.0 - smoothstep(0.0, 1.2, length(q)));
+    }
+    c = mix(c, uDecor, a);
+    frag = vec4(c, 1.0);
+}
+"""
+
+    // ------------------------------------------------------------------ the object
+
+    /** The object's surface mesh: position, normal and paint-atlas uv; [uLift] pushes it out along the normal. */
+    const val SURF_VS = HEAD + """
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUV;
 uniform mat4 uVP;
-uniform float uZ;
-out vec2 vWorld;
-out vec3 vN;
+uniform float uLift;
 out vec3 vPos;
+out vec3 vN;
+out vec2 vUV;
 void main() {
-    vWorld = aPos.xy;
     vN = aNormal;
-    vPos = vec3(aPos.xy, aPos.z + uZ);
+    vUV = aUV;
+    vPos = aPos + aNormal * uLift;
     gl_Position = uVP * vec4(vPos, 1.0);
 }
 """
 
-    const val DESK_FS = HEAD + LIB + """
-in vec2 vWorld;
-uniform vec3 uA;
-uniform vec3 uB;
-uniform vec3 uInk;
-uniform int uPattern;
-uniform vec2 uCenter;
-uniform float uRadius;
-uniform sampler2D uGrain;
-out vec4 frag;
-void main() {
-    vec2 p = vWorld;
-    vec3 c = uA;
-    if (uPattern == 0) {
-        float minor = max(lineAt(p.x, 4.0, 0.06), lineAt(p.y, 4.0, 0.06));
-        float major = max(lineAt(p.x, 20.0, 0.14), lineAt(p.y, 20.0, 0.14));
-        float diag = lineAt(p.x - p.y, 40.0, 0.07);
-        c = mix(uA, uInk, max(max(minor * 0.32, major * 0.75), diag * 0.25));
-    } else if (uPattern == 1) {
-        float n = vnoise(p * vec2(0.25, 1.6)) * 0.5 + vnoise(p * 0.9) * 0.5;
-        c = mix(uB, uA, n);
-        c = mix(c, uInk, smoothstep(0.82, 0.95, vnoise(p * vec2(0.12, 2.5))) * 0.35);
-    } else if (uPattern == 2) {
-        float sq = max(lineAt(p.x, 2.5, 0.05), lineAt(p.y, 2.5, 0.05));
-        c = mix(uA, uInk, sq * 0.5);
-        float margin = 1.0 - smoothstep(0.1, 0.2, abs(p.x - (uCenter.x - uRadius * 1.15)));
-        c = mix(c, vec3(0.93, 0.45, 0.48), margin * 0.8);
-    } else if (uPattern == 3) {
-        float minor = max(lineAt(p.x, 4.0, 0.05), lineAt(p.y, 4.0, 0.05));
-        float major = max(lineAt(p.x, 20.0, 0.11), lineAt(p.y, 20.0, 0.11));
-        c = mix(uA, uInk, max(minor * 0.25, major * 0.55));
-    } else if (uPattern == 4) {
-        float n = vnoise(p * 1.7);
-        float specks = smoothstep(0.72, 0.8, vnoise(p * 3.1 + 7.0));
-        c = mix(uA, uB, n);
-        c = mix(c, uInk, specks * 0.45);
-    } else if (uPattern == 5) {
-        float n = vnoise(p * 0.07) * 0.6 + vnoise(p * 0.18) * 0.4;
-        c = mix(uA, uB, smoothstep(0.3, 0.7, n));
-        c = mix(c, uInk, smoothstep(0.62, 0.8, vnoise(p * 0.05 + 3.0)) * 0.35);
-    } else if (uPattern == 6) {
-        float h = lineAt(p.x + p.y, 1.1, 0.05) * smoothstep(0.55, 0.8, vnoise(p * 0.12));
-        c = mix(uA, uInk, h * 0.35);
-    } else if (uPattern == 7) {
-        float st = aaStep(0.5, fract((p.x - p.y) * 0.06));
-        c = mix(uA, uB, st);
-        vec2 q = fract(p * 0.125) - 0.5;
-        c = mix(c, uInk, 1.0 - aaStep(0.12, length(q)));
-    } else if (uPattern == 8) {
-        vec2 cell = floor(p * 0.5);
-        float h = hash(cell);
-        vec2 q = fract(p * 0.5) - 0.5;
-        float star = h > 0.93 ? (1.0 - aaStep(0.06 + 0.06 * fract(h * 13.0), length(q))) : 0.0;
-        c = mix(uA, uB, vnoise(p * 0.05));
-        c = mix(c, uInk, star);
-        c += uInk * 0.05 * lineAt(p.x + p.y, 30.0, 0.05);
-    } else {
-        c = mix(uA, uB, max(lineAt(p.x + p.y, 6.0, 0.08), lineAt(p.x - p.y, 6.0, 0.08)) * 0.6);
-        c = mix(c, uInk, pow(0.5 + 0.5 * sin((p.x - p.y) * 0.08), 6.0) * 0.4);
-    }
-    float g = texture(uGrain, p * 0.05).r;
-    c *= 0.9 + 0.14 * g;
-    float v = smoothstep(uRadius * 0.9, uRadius * 2.6, length(p - uCenter));
-    c *= 1.0 - 0.38 * v;
-    frag = vec4(c, 1.0);
-}
-"""
-
-    /** Soft shadow under the arena slab (or any blurred mask) on the desk. */
-    const val SHADOW_FS = HEAD + """
-in vec2 vWorld;
-uniform sampler2D uField;
-uniform float uSize;
-uniform vec2 uOffset;
-uniform float uStrength;
-out vec4 frag;
-void main() {
-    float f = texture(uField, (vWorld - uOffset) / uSize).r;
-    frag = vec4(0.10, 0.08, 0.20, f * uStrength);
-}
-"""
-
-    const val ARENA_FS = HEAD + """
-in vec2 vWorld;
-in vec3 vN;
+    const val OBJECT_FS = HEAD + LIB + NOISE3 + """
 in vec3 vPos;
-uniform sampler2D uField;
-uniform sampler2D uGrain;
-uniform float uSize;
-uniform vec3 uCard;
+in vec3 vN;
+in vec2 vUV;
+uniform vec3 uBase;
+uniform vec3 uShade;
+uniform vec3 uLightCol;
+uniform vec3 uTint;
 uniform vec3 uLight;
 uniform vec3 uEye;
+uniform int uMat;
+uniform vec2 uCells;
+uniform sampler2D uGrain;
 out vec4 frag;
 void main() {
-    float cov = texture(uField, vWorld / uSize).r;
-    float w = fwidth(cov) * 0.8 + 0.002;
-    float a = smoothstep(0.48 - w, 0.48 + w, cov);
-    if (a < 0.003) discard;
     vec3 n = normalize(vN);
-    float g = texture(uGrain, vWorld * 0.07).r;
-    vec3 c = uCard * (0.92 + 0.1 * g);
-    // dot-grid notebook paper: a soft ink dot every two cells so motion reads on open paper;
-    // the dots fade out when zoomed far out (and toward the horizon) to avoid shimmer
-    vec2 f = fract(vWorld * 0.5 + 0.5) - 0.5;
-    float dd = length(f) * 2.0;
-    float px = length(fwidth(vWorld));
-    float aa = px * 0.75;
-    float dotA = (1.0 - smoothstep(0.15 - aa, 0.15 + aa, dd)) * (1.0 - smoothstep(0.07, 0.16, px));
-    c = mix(c, uCard * vec3(0.68, 0.72, 0.84), dotA * 0.6);
-    // light: soft ambient + diffuse, so the dome and its rounded lip read as a solid object
-    float ndl = max(dot(n, uLight), 0.0);
     vec3 v = normalize(uEye - vPos);
-    float r1 = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-    float rim = r1 * r1 * r1;
-    float h1 = max(dot(n, normalize(uLight + v)), 0.0);
-    float h2 = h1 * h1; float h4 = h2 * h2; float h8 = h4 * h4;
-    float sheen = h8 * h8 * h8;
-    float slope = 1.0 - n.z;
-    c = c * (0.6 + 0.46 * ndl) + vec3(0.07) * sheen + vec3(0.9, 0.95, 1.0) * rim * 0.08;
-    // cool ambient occlusion on the steep lip
-    c *= 1.0 - smoothstep(0.08, 0.45, slope) * 0.12;
-    // die-cut edge: a thin bright paper rim right at the cut
-    float edge = 1.0 - smoothstep(0.48, 0.6, cov);
-    c = mix(c, vec3(1.0), edge * 0.22);
-    frag = vec4(c, a);
-}
-"""
-
-    /** Depth-only pre-pass of the shape's fully covered top (the desk under it is then skipped). */
-    const val DEPTH_FS = HEAD + """
-in vec2 vWorld;
-uniform sampler2D uField;
-uniform float uSize;
-out vec4 frag;
-void main() {
-    float cov = texture(uField, vWorld / uSize).r;
-    float w = fwidth(cov) * 0.8 + 0.002;
-    if (cov < 0.48 + w * 1.5) discard;
-    frag = vec4(0.0);
-}
-"""
-
-    const val PLAIN_FS = HEAD + """
-out vec4 frag;
-void main() { frag = vec4(0.0); }
-"""
-
-    /**
-     * Slab side. Paint drips are worked out per vertex (walls are cut every quarter cell): who owns
-     * the land at the rim, and how far down its paint runs.
-     */
-    /** Hash and value noise only (safe in vertex shaders, which have no fwidth). */
-    private const val NOISE = """
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vnoise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash(i); float b = hash(i + vec2(1.0, 0.0)); float c = hash(i + vec2(0.0, 1.0)); float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-"""
-
-    const val WALL_VS = HEAD + NOISE + """
-precision highp usampler2D;
-layout(location = 0) in vec3 aPos;
-// xy = outward normal, z = 0 at the rim .. 1 at the desk
-layout(location = 1) in vec3 aNormal;
-uniform mat4 uVP;
-uniform sampler2D uTerr;
-uniform usampler2D uIds;
-uniform vec3 uTop[16];
-uniform float uSize;
-uniform float uRes;
-uniform int uDrips;
-out vec3 vN;
-out float vT;
-out vec4 vPaint;
-out float vLen;
-void main() {
-    vN = vec3(aNormal.xy, 0.0);
-    vT = aNormal.z;
-    vPaint = vec4(0.0);
-    vLen = 0.0;
-    if (uDrips == 1) {
-        vec2 p = aPos.xy - aNormal.xy * 0.8;
-        vec2 uv = p / uSize;
-        vec4 fl = textureLod(uTerr, uv, 0.0);
-        float own = smoothstep(0.38, 0.55, fl.r);
-        if (own > 0.0) {
-            int sz = int(uSize * uRes);
-            ivec2 tc = clamp(ivec2(uv * float(sz)), ivec2(0), ivec2(sz - 1));
-            uvec4 ids = texelFetch(uIds, tc, 0);
-            int ia = int(ids.r);
-            int ib = int(ids.g);
-            int id = fl.g >= 0.5 ? ia : ib;
-            if (id == 0) id = ia == 0 ? ib : ia;
-            if (id > 0) {
-                float nz = vnoise(aPos.xy * 1.6) * 0.7 + vnoise(aPos.xy * 4.3 + 3.1) * 0.3;
-                vLen = 0.14 + 0.62 * smoothstep(0.35, 0.9, nz);
-                vPaint = vec4(uTop[id], own);
-            }
-        }
+    float ndl = dot(n, uLight);
+    float wrap = clamp(ndl * 0.55 + 0.5, 0.0, 1.0);
+    vec3 base = uBase * uTint;
+    vec3 c = mix(uShade * uTint, base, wrap * wrap * (3.0 - 2.0 * wrap));
+    float specK = 0.0;
+    float specP = 16.0;
+    if (uMat == 0) {           // paper: grain and a faint dot grid so speed reads
+        c *= 0.93 + 0.09 * texture(uGrain, vUV * uCells * 0.12).r;
+        vec2 f = fract(vUV * uCells * 0.5) - 0.5;
+        float px = length(fwidth(vUV * uCells));
+        float dotA = (1.0 - smoothstep(0.13, 0.13 + px * 0.6, length(f))) * (1.0 - smoothstep(0.12, 0.3, px));
+        c = mix(c, c * vec3(0.78, 0.82, 0.92), dotA * 0.6);
+        specK = 0.05;
+    } else if (uMat == 1 || uMat == 7) {   // candy, gloss
+        specK = 0.5; specP = 40.0;
+    } else if (uMat == 2) {    // felt
+        c *= 0.86 + 0.2 * fbm3(vPos * 2.2);
+    } else if (uMat == 3) {    // clay
+        c *= 0.92 + 0.12 * fbm3(vPos * 0.9);
+        specK = 0.06;
+    } else if (uMat == 4) {    // pearl: soft iridescence
+        float fr = 1.0 - max(dot(n, v), 0.0);
+        c = mix(c, c * vec3(1.05, 0.95, 1.1), fr);
+        specK = 0.35; specP = 24.0;
+    } else if (uMat == 5) {    // night glow
+        specK = 0.25; specP = 30.0;
+    } else if (uMat == 6) {    // ice
+        float fr = 1.0 - max(dot(n, v), 0.0);
+        c = mix(c, vec3(1.0), fr * fr * 0.5);
+        specK = 0.6; specP = 60.0;
+    } else if (uMat == 8) {    // marble veins
+        float vein = abs(sin(vPos.x * 0.35 + vPos.y * 0.2 + fbm3(vPos * 0.5) * 6.0));
+        c *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.12, vein));
+        specK = 0.3; specP = 32.0;
+    } else if (uMat == 9) {    // moon rock
+        float m = fbm3(vPos * 0.6);
+        c *= 0.78 + 0.35 * m;
+    } else if (uMat == 10) {   // wood rings
+        float r = length(vPos.xz) * 0.9 + fbm3(vPos * 0.4) * 2.0;
+        c *= 0.86 + 0.14 * smoothstep(0.3, 0.7, fract(r));
+        specK = 0.08;
+    } else if (uMat == 11) {   // gold
+        specK = 0.9; specP = 24.0;
+        c *= 0.85 + 0.25 * pow(max(dot(reflect(-v, n), vec3(0.0, 1.0, 0.0)), 0.0), 2.0);
     }
-    gl_Position = uVP * vec4(aPos, 1.0);
-}
-"""
-
-    const val WALL_FS = HEAD + """
-in vec3 vN;
-in float vT;
-in vec4 vPaint;
-in float vLen;
-uniform vec3 uSide;
-uniform vec3 uLight;
-out vec4 frag;
-void main() {
-    vec3 n = normalize(vN);
-    float ndl = max(dot(n, uLight), 0.0);
-    float shade = 0.55 + 0.52 * ndl;
-    // paper layers: faint horizontal strata like stacked card
-    vec3 c = uSide * shade * (0.96 + 0.04 * step(0.5, fract(vT * 7.0)));
-    if (vPaint.a > 0.0) {
-        float fw = fwidth(vT) * 1.2 + 0.004;
-        float paint = (1.0 - smoothstep(vLen - fw, vLen + fw, vT)) * vPaint.a;
-        vec3 pc = vPaint.rgb * (0.62 + 0.46 * ndl);
-        // glossy bead along the drip's end
-        float bead = smoothstep(vLen - 0.08, vLen - 0.01, vT) * paint;
-        pc = mix(pc, min(pc * 1.25 + 0.08, vec3(1.0)), bead * 0.6);
-        c = mix(c, pc, paint);
-    }
-    // bevel highlight at the rim and a darker foot by the desk
-    c = mix(c, vec3(1.0), (1.0 - smoothstep(0.0, 0.05, vT)) * 0.32);
-    c *= 1.0 - smoothstep(0.55, 1.0, vT) * 0.3;
+    vec3 h = normalize(uLight + v);
+    c += uLightCol * specK * pow(max(dot(n, h), 0.0), specP);
+    float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    c += uLightCol * rim * (uMat == 5 ? 0.45 : 0.16);
     frag = vec4(c, 1.0);
 }
 """
 
-    // ------------------------------------------------------------------ territory
+    // ------------------------------------------------------------------ paint
 
-    /** Smoothed coverage + signed owner-pair field, baked into two render targets. */
+    /**
+     * Smoothed coverage + signed owner-pair field, baked per cube-face tile of the padded owner
+     * atlas (each tile carries [uPad] cells of its neighbour faces, so the result is seamless).
+     */
     const val BAKE_VS = HEAD + """
 layout(location = 0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
@@ -322,7 +240,7 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 precision highp usampler2D;
 uniform usampler2D uOwner;
 uniform float uRes;
-uniform int uSize;
+uniform int uTile;
 layout(location = 0) out vec4 outField;
 layout(location = 1) out uvec4 outIds;
 float bs(float t) {
@@ -333,6 +251,9 @@ float bs(float t) {
 }
 void main() {
     vec2 p = gl_FragCoord.xy / uRes;
+    ivec2 tileO = ivec2(floor(p / float(uTile))) * uTile;
+    ivec2 lo = tileO;
+    ivec2 hi = tileO + ivec2(uTile - 1);
     ivec2 base = ivec2(floor(p - 0.5)) - ivec2(1);
     uint ids[4];
     float cov[4];
@@ -343,7 +264,7 @@ void main() {
     for (int j = 0; j < 4; j++) {
         float wy = bs(p.y - (float(base.y + j) + 0.5));
         for (int i = 0; i < 4; i++) {
-            ivec2 c = clamp(base + ivec2(i, j), ivec2(0), ivec2(uSize - 1));
+            ivec2 c = clamp(base + ivec2(i, j), lo, hi);
             uint id = texelFetch(uOwner, c, 0).r;
             if (id == 0u) continue;
             float w = wy * bs(p.x - (float(base.x + i) + 0.5));
@@ -383,29 +304,32 @@ void main() {
 }
 """
 
+    /** Paint layers on the object: 0 = soft contact shadow, 1 = darker side, 2 = lit glossy top. */
     const val TERRITORY_FS = HEAD + LIB + """
 precision highp usampler2D;
-in vec2 vWorld;
-in vec3 vN;
 in vec3 vPos;
-uniform vec3 uLight;
-uniform vec3 uEye;
+in vec3 vN;
+in vec2 vUV;
 uniform sampler2D uField;
 uniform usampler2D uIds;
 uniform usampler2D uStamp;
 uniform sampler2D uGrain;
-uniform float uSize;
-uniform float uRes;
+uniform vec2 uCells;
+uniform vec2 uFieldSize;
 uniform int uMode;
-uniform vec2 uOffset;
 uniform float uSoft;
 uniform vec3 uTop[16];
 uniform vec3 uSide[16];
 uniform vec3 uAcc[16];
 uniform vec2 uPat[16];
+uniform vec3 uLight;
+uniform vec3 uEye;
+uniform vec3 uLightCol;
+uniform float uGloss;
 uniform int uWaveCount;
 uniform uint uWaveId[8];
 uniform vec4 uWave[8];
+uniform float uWaveStr[8];
 out vec4 frag;
 
 vec3 colorFor(int id, vec2 wp) {
@@ -418,36 +342,33 @@ vec3 colorFor(int id, vec2 wp) {
 }
 
 void main() {
-    vec2 wp = vWorld - uOffset;
-    vec2 uv = wp / uSize;
-    vec4 f = texture(uField, uv);
+    vec4 f = texture(uField, vUV);
     float cov = f.r;
     float w = fwidth(cov) * 0.8 + uSoft;
     float a = smoothstep(0.48 - w, 0.48 + w, cov);
     if (a < 0.004) discard;
+    vec2 wp = vUV * uCells;
 
     float flash = 0.0;
     float lift = 0.0;
     if (uWaveCount > 0) {
-        ivec2 sc = ivec2(clamp(floor(wp), vec2(0.0), vec2(uSize - 1.0)));
-        uint sid = texelFetch(uStamp, sc, 0).r;
+        uint sid = texelFetch(uStamp, ivec2(clamp(floor(wp), vec2(0.0), uCells - 1.0)), 0).r;
         for (int k = 0; k < 8; k++) {
             if (k >= uWaveCount) break;
             if (sid == uWaveId[k]) {
                 vec4 wv = uWave[k];
-                float d = distance(wp, wv.xy);
-                float front = wv.z * 44.0;
+                float d = distance(vPos, wv.xyz);
+                float front = wv.w * 44.0;
                 a *= smoothstep(front + 1.2, front - 0.6, d);
-                flash = smoothstep(front - 3.0, front, d) * (1.0 - smoothstep(front, front + 0.6, d)) * wv.w;
-                lift = (1.0 - smoothstep(0.0, 0.6, wv.z)) * wv.w;
+                flash = smoothstep(front - 3.0, front, d) * (1.0 - smoothstep(front, front + 0.6, d)) * uWaveStr[k];
+                lift = (1.0 - smoothstep(0.0, 0.6, wv.w)) * uWaveStr[k];
             }
         }
         if (a < 0.004) discard;
     }
-    if (uMode == 0) { frag = vec4(0.12, 0.09, 0.24, 0.30 * a); return; }
+    if (uMode == 0) { frag = vec4(0.10, 0.08, 0.22, 0.32 * a); return; }
 
-    int size = int(uSize * uRes);
-    ivec2 tc = clamp(ivec2(uv * float(size)), ivec2(0), ivec2(size - 1));
+    ivec2 tc = clamp(ivec2(vUV * uFieldSize), ivec2(0), ivec2(uFieldSize) - 1);
     uvec4 ids = texelFetch(uIds, tc, 0);
     int ia = int(ids.r);
     int ib = int(ids.g);
@@ -458,39 +379,75 @@ void main() {
     float ws = fwidth(s) * 0.9 + 0.002;
     float t = smoothstep(-ws, ws, s);
     vec3 c = mix(colorFor(ib, wp), colorFor(ia, wp), t);
-    vec3 nn = normalize(vN);
-    float ndl = max(dot(nn, uLight), 0.0);
-    if (uMode == 1) { frag = vec4(c * (0.72 + 0.3 * ndl), a); return; }
+    vec3 n = normalize(vN);
+    float ndl = dot(n, uLight);
+    if (uMode == 1) { frag = vec4(c * (0.62 + 0.3 * max(ndl, 0.0)), a); return; }
 
     float rim = 1.0 - smoothstep(0.48, 0.62, cov);
-    c = mix(c, vec3(1.0), rim * 0.24);
+    c = mix(c, vec3(1.0), rim * 0.22);
     float seam = ia != ib ? (1.0 - smoothstep(0.0, 0.14, abs(s))) : 0.0;
     c *= 1.0 - seam * 0.28;
-    float g = texture(uGrain, wp * 0.09).r;
-    c *= 0.9 + 0.13 * g;
-    // paint follows the dome's light and has a soft gloss
+    c *= 0.92 + 0.1 * texture(uGrain, wp * 0.11).r;
+    // thick glossy paint following the object's light
     vec3 v = normalize(uEye - vPos);
-    float s1 = max(dot(nn, normalize(uLight + v)), 0.0);
+    float s1 = max(dot(n, normalize(uLight + v)), 0.0);
     float s2 = s1 * s1; float s4 = s2 * s2; float s8 = s4 * s4; float s16 = s8 * s8;
-    float spec = s16 * s16;
-    c = c * (0.66 + 0.42 * ndl) + vec3(0.16) * spec;
+    c = c * (0.66 + 0.42 * clamp(ndl * 0.6 + 0.4, 0.0, 1.0)) + uLightCol * (s16 * s16 * 0.55 + s8 * 0.08) * uGloss;
     c = mix(c, vec3(1.0), flash * 0.6);
     c += lift * 0.1;
     frag = vec4(c, a);
 }
 """
 
+    // ------------------------------------------------------------------ ornaments
+
+    const val DECOR_VS = HEAD + """
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aColor;
+uniform mat4 uVP;
+out vec3 vPos;
+out vec3 vN;
+out vec3 vColor;
+void main() {
+    vPos = aPos;
+    vN = aNormal;
+    vColor = aColor;
+    gl_Position = uVP * vec4(aPos, 1.0);
+}
+"""
+
+    const val DECOR_FS = HEAD + """
+in vec3 vPos;
+in vec3 vN;
+in vec3 vColor;
+uniform vec3 uLight;
+uniform vec3 uEye;
+uniform vec3 uLightCol;
+out vec4 frag;
+void main() {
+    vec3 n = normalize(vN);
+    vec3 v = normalize(uEye - vPos);
+    float ndl = clamp(dot(n, uLight) * 0.55 + 0.5, 0.0, 1.0);
+    vec3 c = vColor * (0.55 + 0.55 * ndl);
+    c += uLightCol * 0.45 * pow(max(dot(n, normalize(uLight + v)), 0.0), 36.0);
+    c += 0.12 * pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    frag = vec4(c, 1.0);
+}
+"""
+
     // ------------------------------------------------------------------ ribbons
 
+    /** Ribbon strip vertices sit on the surface; [uLift] raises the layer along the radial normal. */
     const val RIBBON_VS = HEAD + """
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUV;
 uniform mat4 uVP;
-uniform float uZ;
+uniform float uLift;
 out vec2 vUV;
 void main() {
     vUV = aUV;
-    gl_Position = uVP * vec4(aPos.xy, aPos.z + uZ, 1.0);
+    gl_Position = uVP * vec4(aPos + normalize(aPos) * uLift, 1.0);
 }
 """
 

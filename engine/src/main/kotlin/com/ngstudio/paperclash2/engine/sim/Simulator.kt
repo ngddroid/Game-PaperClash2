@@ -6,7 +6,7 @@ import com.ngstudio.paperclash2.engine.game.EndReason
 import com.ngstudio.paperclash2.engine.game.GameSession
 import com.ngstudio.paperclash2.engine.level.LevelSpec
 import com.ngstudio.paperclash2.engine.level.Mode
-import com.ngstudio.paperclash2.engine.shape.Arena
+import com.ngstudio.paperclash2.engine.surface.Planet
 import kotlin.math.max
 import kotlin.math.min
 
@@ -30,8 +30,8 @@ object Simulator {
      * Runs one attempt. With [bankAtFirstStar] the autopilot banks the win as soon as it can,
      * which is what the "can a new player win this" gate measures.
      */
-    fun run(spec: LevelSpec, arena: Arena, pilot: BotProfile, seed: Long, bankAtFirstStar: Boolean = true): Outcome {
-        val s = GameSession(spec, arena, "Pilot", 0, Boosters(), seed)
+    fun run(spec: LevelSpec, planet: Planet, pilot: BotProfile, seed: Long, bankAtFirstStar: Boolean = true): Outcome {
+        val s = GameSession(spec, planet, "Pilot", 0, Boosters(), seed)
         s.enableAutopilot(pilotFor(spec, pilot))
         s.begin()
         val maxTicks = ((spec.timeLimit + 5f) / GameSession.STEP).toInt()

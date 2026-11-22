@@ -56,6 +56,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -85,7 +87,7 @@ import com.ngstudio.paperclash2.data.Quests
 import com.ngstudio.paperclash2.engine.level.Hints
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.Mode
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.engine.world.PickupType
 import com.ngstudio.paperclash2.game.GameEvent
 import com.ngstudio.paperclash2.game.HudState
@@ -116,7 +118,6 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
     val c = state.controller
     val fx = LocalFx.current
     val hud by c.hud.collectAsState()
-    val map by c.minimap.collectAsState()
     val save by state.save.state.collectAsState()
     val spec = remember(screen.level) { LevelGenerator.spec(screen.level) }
     var paused by remember { mutableStateOf(false) }
@@ -232,7 +233,7 @@ fun GameScreen(state: AppState, screen: Screen.Game) {
                         c.setPaused(true)
                     }, size = 46.dp, contentDescription = "Pause", sound = Sfx.UI_POPUP)
                     VSpace(8.dp)
-                    Minimap(map)
+                    GlobeFrame(c)
                 }
                 Spacer(Modifier.width(8.dp))
                 GoalPanel(hud, Modifier.weight(1f))
@@ -419,29 +420,24 @@ private fun TimerPill(hud: HudState) {
     }
 }
 
+/**
+ * The mini globe's frame. The globe itself (the whole object with all paint, your side in
+ * front) is drawn by the GL scene into the rectangle this frame reports.
+ */
 @Composable
-private fun Minimap(frame: MinimapFrame?) {
-    val shape = RoundedCornerShape(14.dp)
+private fun GlobeFrame(c: com.ngstudio.paperclash2.game.GameController) {
+    val shape = RoundedCornerShape(16.dp)
+    val inset = with(androidx.compose.ui.platform.LocalDensity.current) { 3.dp.toPx() }
+    DisposableEffect(Unit) { onDispose { c.globeRect = null } }
     Box(
         Modifier
-            .size(80.dp)
-            .clip(shape)
-            .background(Color(0xCC2F8F6B))
-            .border(2.dp, Color.White.copy(alpha = 0.9f), shape)
-            .padding(4.dp),
-    ) {
-        if (frame != null) {
-            val img = remember(frame.version) { frame.bitmap.asImageBitmap() }
-            androidx.compose.foundation.Image(img, null, Modifier.fillMaxSize(), filterQuality = FilterQuality.None)
-            if (frame.alive) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val p = Offset(size.width * frame.px, size.height * frame.py)
-                    drawCircle(Color.White, 4.dp.toPx(), p)
-                    drawCircle(PC.Ink, 4.dp.toPx(), p, style = Stroke(1.5f.dp.toPx()))
-                }
+            .size(84.dp)
+            .onGloballyPositioned { coords ->
+                val r = coords.boundsInWindow()
+                c.globeRect = android.graphics.RectF(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset)
             }
-        }
-    }
+            .border(3.dp, Color.White.copy(alpha = 0.92f), shape),
+    )
 }
 
 @Composable
@@ -602,7 +598,7 @@ private fun IntroCard(hud: HudState, level: Int, shapeId: String, goal: String) 
         AnimatedVisibility(visible, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 1.2f)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = (-90).dp)) {
                 OutlinedText("LEVEL $level", Type.hero.copy(color = Color.White), outline = PC.Ink, width = 11f)
-                Text(ShapeLibrary.byId(shapeId).name, style = Type.heading.copy(color = Color.White), modifier = Modifier
+                Text(SolidLibrary.byId(shapeId).name, style = Type.heading.copy(color = Color.White), modifier = Modifier
                     .clip(RoundedCornerShape(50)).background(PC.Ink.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 2.dp))
                 VSpace(6.dp)
                 Text(goal, style = Type.label.copy(color = Color.White), textAlign = TextAlign.Center, modifier = Modifier

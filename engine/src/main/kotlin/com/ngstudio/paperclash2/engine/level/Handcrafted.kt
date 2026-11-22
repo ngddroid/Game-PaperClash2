@@ -3,7 +3,7 @@ package com.ngstudio.paperclash2.engine.level
 import com.ngstudio.paperclash2.engine.ai.Archetype
 import com.ngstudio.paperclash2.engine.ai.BotProfile
 import com.ngstudio.paperclash2.engine.core.Rng
-import com.ngstudio.paperclash2.engine.shape.ShapeVariant
+import com.ngstudio.paperclash2.engine.surface.SolidVariant
 import com.ngstudio.paperclash2.engine.world.PickupType
 
 /**
@@ -14,7 +14,7 @@ import com.ngstudio.paperclash2.engine.world.PickupType
 object Handcrafted {
     const val COUNT = 10
 
-    private val shapes = arrayOf("", "circle", "heart", "tile", "star5", "cloud", "hexagon", "crescent", "clover", "fish", "crown")
+    private val shapes = arrayOf("", "sphere", "cube", "apple", "dice", "cloud", "chick", "heart", "pumpkin", "duck", "planet")
 
     fun shapeOf(n: Int): String = shapes[n]
 
@@ -27,23 +27,23 @@ object Handcrafted {
         fun rivals(vararg p: BotProfile) = p.mapIndexed { i, prof -> RivalSpec(RivalNames.pick(rng, used), styleFor(n, i), prof) }
         val claim = Mode.CLAIM
         return when (n) {
-            1 -> make(n, ShapeVariant(), 2600, 5, rivals(passive(0.80f)), Goal(claim, 20f, 30f, 40f), 180f,
+            1 -> make(n, SolidVariant(), 2600, 5, rivals(passive(0.80f)), Goal(claim, 20f, 30f, 40f), 180f,
                 hints = Hints.STEER or Hints.LEAVE or Hints.CLOSE)
-            2 -> make(n, ShapeVariant(), 2900, 5, rivals(passive(0.80f)), Goal(claim, 22f, 32f, 42f), 180f,
+            2 -> make(n, SolidVariant(), 2900, 5, rivals(passive(0.80f)), Goal(claim, 22f, 32f, 42f), 180f,
                 hints = Hints.BIGGER)
-            3 -> make(n, ShapeVariant(rotDeg = 8f), 3500, 5, rivals(passive(0.82f), passive(0.82f)), Goal(claim, 22f, 32f, 42f), 180f,
+            3 -> make(n, SolidVariant(yawDeg = 25f), 3500, 5, rivals(passive(0.82f), passive(0.82f)), Goal(claim, 22f, 32f, 42f), 180f,
                 hints = Hints.SNIP)
-            4 -> make(n, ShapeVariant(), 3900, 5, rivals(timid(0.85f, 0.015f), timid(0.85f, 0.015f)), Goal(claim, 24f, 34f, 44f), 165f,
+            4 -> make(n, SolidVariant(), 3900, 5, rivals(timid(0.85f, 0.015f), timid(0.85f, 0.015f)), Goal(claim, 24f, 34f, 44f), 165f,
                 powerUps = listOf(PickupType.SPEED), hints = Hints.SPEED)
-            5 -> make(n, ShapeVariant(), 3800, 4, rivals(passive(0.80f)), Goal(Mode.COIN_RUSH, 12f, 16f, 20f), 75f,
+            5 -> make(n, SolidVariant(), 3800, 4, rivals(passive(0.80f)), Goal(Mode.COIN_RUSH, 12f, 16f, 20f), 75f,
                 starTokens = 24, hints = Hints.COINS)
-            6 -> make(n, ShapeVariant(rotDeg = 15f), 4600, 5, rivals(timid(0.85f, 0.05f), timid(0.85f, 0.05f), timid(0.85f, 0.05f)),
+            6 -> make(n, SolidVariant(yawDeg = -20f), 4600, 5, rivals(timid(0.85f, 0.05f), timid(0.85f, 0.05f), timid(0.85f, 0.05f)),
                 Goal(claim, 22f, 32f, 42f), 180f, powerUps = listOf(PickupType.SPEED, PickupType.SHIELD), hints = Hints.SHIELD)
-            7 -> make(n, ShapeVariant(rotDeg = -20f), 4800, 5, rivals(timid(0.87f, 0.06f), timid(0.87f, 0.06f), timid(0.87f, 0.06f)),
+            7 -> make(n, SolidVariant(yawDeg = 15f, pitchDeg = 8f), 4800, 5, rivals(timid(0.87f, 0.06f), timid(0.87f, 0.06f), timid(0.87f, 0.06f)),
                 Goal(claim, 22f, 32f, 42f), 180f, powerUps = listOf(PickupType.SPEED, PickupType.SHIELD), hints = Hints.GLIDE)
-            8 -> make(n, ShapeVariant(), 5000, 5, rivals(timid(0.88f, 0.06f), timid(0.88f, 0.06f), builder(0.88f, 0.06f)),
+            8 -> make(n, SolidVariant(), 5000, 5, rivals(timid(0.88f, 0.06f), timid(0.88f, 0.06f), builder(0.88f, 0.06f)),
                 Goal(claim, 22f, 32f, 42f), 180f, powerUps = listOf(PickupType.SPEED, PickupType.SHIELD), ink = true, hints = Hints.INK)
-            9 -> make(n, ShapeVariant(mirror = true), 5800, 5,
+            9 -> make(n, SolidVariant(yawDeg = -30f), 5800, 5,
                 rivals(timid(0.9f, 0.08f), builder(0.9f, 0.08f), timid(0.9f, 0.08f), builder(0.9f, 0.08f)),
                 Goal(claim, 22f, 32f, 42f), 180f, powerUps = listOf(PickupType.SPEED, PickupType.SHIELD, PickupType.BOMB), ink = true,
                 hints = Hints.BOMB or Hints.RADAR)
@@ -51,7 +51,7 @@ object Handcrafted {
                 val list = ArrayList<RivalSpec>()
                 list += RivalSpec("King Crumple", 46, BotProfile.rival(0.1f, Archetype.KING, mercy = true), boss = true)
                 list += rivals(timid(0.85f, 0.04f), timid(0.85f, 0.04f), timid(0.85f, 0.04f))
-                make(n, ShapeVariant(), 6000, 5, list, Goal(Mode.BOSS, 0f, 20f, 30f, count = 1), 180f,
+                make(n, SolidVariant(), 6000, 5, list, Goal(Mode.BOSS, 0f, 20f, 30f, count = 1), 180f,
                     powerUps = listOf(PickupType.SPEED, PickupType.SHIELD), ink = true, hints = Hints.KING)
             }
         }
@@ -69,7 +69,7 @@ object Handcrafted {
 
     private fun make(
         n: Int,
-        variant: ShapeVariant,
+        variant: SolidVariant,
         area: Int,
         start: Int,
         rivals: List<RivalSpec>,

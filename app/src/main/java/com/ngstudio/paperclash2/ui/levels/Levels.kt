@@ -63,7 +63,7 @@ import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.engine.level.LevelGenerator
 import com.ngstudio.paperclash2.engine.level.Mode
 import com.ngstudio.paperclash2.engine.level.Worlds
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.game.DeskThemes
 import com.ngstudio.paperclash2.game.Skins
 import com.ngstudio.paperclash2.ui.AppState
@@ -263,7 +263,7 @@ private fun LevelNode(level: Int, unlocked: Boolean, stars: Int, current: Boolea
 fun LevelSheet(state: AppState, level: Int) {
     val save by state.save.state.collectAsState()
     val spec = remember(level) { LevelGenerator.spec(level) }
-    val shape = ShapeLibrary.byId(spec.shapeId)
+    val shape = SolidLibrary.byId(spec.shapeId)
     var useBig by remember { mutableStateOf(false) }
     var useShield by remember { mutableStateOf(false) }
     var useInk by remember { mutableStateOf(false) }

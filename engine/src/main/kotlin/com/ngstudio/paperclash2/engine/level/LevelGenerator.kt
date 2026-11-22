@@ -4,11 +4,11 @@ import com.ngstudio.paperclash2.engine.ai.Archetype
 import com.ngstudio.paperclash2.engine.ai.BotProfile
 import com.ngstudio.paperclash2.engine.core.MathX
 import com.ngstudio.paperclash2.engine.core.Rng
-import com.ngstudio.paperclash2.engine.shape.Arena
-import com.ngstudio.paperclash2.engine.shape.ArenaBuilder
-import com.ngstudio.paperclash2.engine.shape.ShapeDef
-import com.ngstudio.paperclash2.engine.shape.ShapeLibrary
-import com.ngstudio.paperclash2.engine.shape.ShapeVariant
+import com.ngstudio.paperclash2.engine.surface.CubeGrid
+import com.ngstudio.paperclash2.engine.surface.Planet
+import com.ngstudio.paperclash2.engine.surface.SolidDef
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
+import com.ngstudio.paperclash2.engine.surface.SolidVariant
 import com.ngstudio.paperclash2.engine.world.PickupType
 import kotlin.math.exp
 import kotlin.math.max
@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * their finished levels change shape.
  */
 object LevelGenerator {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val SALT = 0x5EEDL
 
     /** Fraction of a capable player's raw claim rate expected to stick (rivals contest the rest). */
@@ -31,8 +31,8 @@ object LevelGenerator {
     private val cache = object : LinkedHashMap<Int, LevelSpec>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, LevelSpec>?): Boolean = size > 512
     }
-    private val arenaCache = object : LinkedHashMap<Int, Arena>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Arena>?): Boolean = size > 6
+    private val planetCache = object : LinkedHashMap<Int, Planet>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Planet>?): Boolean = size > 6
     }
 
     fun spec(n: Int): LevelSpec {
@@ -43,20 +43,23 @@ object LevelGenerator {
         return s
     }
 
-    /** Builds (or reuses) the board for a level. */
-    fun arena(n: Int): Arena {
-        synchronized(arenaCache) { arenaCache[n]?.let { return it } }
-        val a = buildArena(spec(n))
-        synchronized(arenaCache) { arenaCache[n] = a }
+    /** Builds (or reuses) the 3D board for a level. */
+    fun planet(n: Int): Planet {
+        synchronized(planetCache) { planetCache[n]?.let { return it } }
+        val a = buildPlanet(spec(n))
+        synchronized(planetCache) { planetCache[n] = a }
         return a
     }
 
-    fun buildArena(s: LevelSpec): Arena =
-        ArenaBuilder.build(ShapeLibrary.byId(s.shapeId), s.variant, s.targetArea, s.playerCount, s.startRadius + 1, s.seed)
+    fun buildPlanet(s: LevelSpec): Planet =
+        Planet(
+            SolidLibrary.byId(s.shapeId), SolidLibrary.shape(s.shapeId), CubeGrid.of(CubeGrid.sizeFor(s.targetArea)),
+            s.variant, s.playerCount, s.startRadius + 1, s.seed,
+        )
 
     fun clearCaches() {
         synchronized(cache) { cache.clear() }
-        synchronized(arenaCache) { arenaCache.clear() }
+        synchronized(planetCache) { planetCache.clear() }
     }
 
     // ------------------------------------------------------------------ curve and cadence
@@ -82,7 +85,7 @@ object LevelGenerator {
         else -> Mode.CLAIM
     }
 
-    /** Shape for every level, built once: tiers follow difficulty and nothing repeats within 8 levels. */
+    /** Object for every level, built once: tiers follow difficulty and nothing repeats within 8 levels. */
     val schedule: Array<String> by lazy { buildSchedule() }
 
     private fun buildSchedule(): Array<String> {
@@ -97,7 +100,7 @@ object LevelGenerator {
         for (n in Handcrafted.COUNT + 1..Worlds.TOTAL_LEVELS) {
             val d = difficulty(n)
             val maxTier = if (d < 0.22f) 0 else if (d < 0.5f) 1 else 2
-            val pool = ShapeLibrary.all.filter { it.tier <= maxTier && it.id !in recent }
+            val pool = SolidLibrary.all.filter { it.tier <= maxTier && it.id !in recent }
             var total = 0f
             for (s in pool) total += weight(s, maxTier)
             var r = rng.nextFloat() * total
@@ -116,7 +119,7 @@ object LevelGenerator {
         return out
     }
 
-    private fun weight(s: ShapeDef, maxTier: Int) = if (s.tier == maxTier) 2f else 1f
+    private fun weight(s: SolidDef, maxTier: Int) = if (s.tier == maxTier) 2f else 1f
 
     // ------------------------------------------------------------------ generation
 
@@ -130,11 +133,11 @@ object LevelGenerator {
         val d = difficulty(n)
         val world = Worlds.worldOf(n)
         val mode = modeFor(n)
-        val shape = ShapeLibrary.byId(schedule[n])
+        val shape = SolidLibrary.byId(schedule[n])
         val variant = variantFor(shape, d, rng)
 
         val knockouts = 2 + (2.5f * d).roundToInt()
-        var rivalCount = when (mode) {
+        val rivalCount = when (mode) {
             Mode.CLAIM -> (2.2f + 7f * d).roundToInt().coerceIn(2, 9)
             Mode.COIN_RUSH -> (1f + 3f * d).roundToInt().coerceIn(1, 4)
             Mode.KNOCKOUT -> max(knockouts + 1, (3f + 5f * d).roundToInt()).coerceIn(3, 9)
@@ -143,12 +146,8 @@ object LevelGenerator {
         }
         val perPlayer = 1350f + 550f * d
         val roomFactor = if (mode == Mode.COIN_RUSH) 1.25f else 1f
-        // Long, thin silhouettes can't grow forever on the grid: fewer rivals rather than a crowd.
-        val capacity = ArenaBuilder.capacity(shape, variant)
-        val minRivals = if (mode == Mode.KNOCKOUT) knockouts + 1 else 1
-        while (rivalCount > minRivals && perPlayer * roomFactor * (rivalCount + 1 + (if (mode == Mode.BOSS) 1 else 0)) > capacity) rivalCount--
         val players = rivalCount + 1 + (if (mode == Mode.BOSS) 1 else 0)
-        val area = (perPlayer * players * roomFactor).toInt().coerceIn(2600, minOf(24000, capacity))
+        val area = (perPlayer * players * roomFactor).toInt().coerceIn(2600, 24000)
         val time = when (mode) {
             Mode.CLAIM -> 165f + (if (rivalCount > 7) 15f else 0f)
             Mode.COIN_RUSH -> 70f
@@ -232,14 +231,12 @@ object LevelGenerator {
         }
     }
 
-    private fun variantFor(shape: ShapeDef, d: Float, rng: Rng): ShapeVariant {
-        val rot = if (shape.upright) rng.range(-12f, 12f) else rng.range(0f, 360f)
-        val mirror = rng.chance(0.5f)
-        val aspect = rng.range(0.9f, 1.12f)
-        val wobble = if (rng.chance(0.12f + 0.25f * d)) rng.range(0.015f, 0.04f) else 0f
-        val holes = if (shape.tier < 2 && d > 0.3f && rng.chance(0.12f + 0.3f * d)) {
-            1 + (if (d > 0.7f && rng.chance(0.4f)) 1 else 0)
-        } else 0
-        return ShapeVariant(rot, mirror, aspect, wobble, holes, rng.nextInt())
+    private fun variantFor(shape: SolidDef, d: Float, rng: Rng): SolidVariant {
+        val yaw = rng.range(0f, 360f)
+        return if (shape.upright) {
+            SolidVariant(yaw, rng.range(-12f, 12f) * (0.4f + d), rng.range(-8f, 8f) * (0.4f + d), rng.nextInt())
+        } else {
+            SolidVariant(yaw, rng.range(-70f, 70f), rng.range(-45f, 45f), rng.nextInt())
+        }
     }
 }

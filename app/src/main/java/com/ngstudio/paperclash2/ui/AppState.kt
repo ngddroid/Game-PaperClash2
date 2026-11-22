@@ -83,6 +83,7 @@ class AppState(val app: PaperClashApp, val controller: GameController) {
             reduceMotion = s.reduceMotion,
             colorAssist = s.colorAssist,
             showFps = s.showFps,
+            theme = d.theme,
         )
     }
 }

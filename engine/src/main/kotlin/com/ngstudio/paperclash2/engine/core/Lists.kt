@@ -56,6 +56,13 @@ class FloatList(capacity: Int = 32) {
         data[size++] = y
     }
 
+    fun add(x: Float, y: Float, z: Float) {
+        if (size + 3 > data.size) data = data.copyOf(data.size * 2 + 3)
+        data[size++] = x
+        data[size++] = y
+        data[size++] = z
+    }
+
     operator fun get(i: Int): Float = data[i]
 
     operator fun set(i: Int, v: Float) {
