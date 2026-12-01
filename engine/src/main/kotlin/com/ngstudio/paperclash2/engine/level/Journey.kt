@@ -47,8 +47,8 @@ object Journey {
         return out
     }
 
-    /** 0.04 on the first shape to about 0.85 on the hundredth. */
-    fun difficulty(k: Int): Float = 0.04f + 0.81f * (k / 99f).coerceIn(0f, 1f).pow(1.15f)
+    /** 0.04 on the first shape to about 0.85 on the final shape. */
+    fun difficulty(k: Int): Float = 0.04f + 0.81f * (k / (count - 1).toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f).pow(1.15f)
 
     /** Coins for conquering shape [k]; later shapes pay more. */
     fun reward(k: Int): Int = 300 + k * 40

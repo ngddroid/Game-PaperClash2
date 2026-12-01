@@ -6,8 +6,14 @@
         android:glEsVersion="0x00030000"
         android:required="true" />
 
-    <!-- Haptics only. The game is fully offline: no internet or location permissions. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Firebase (Crashlytics, Analytics, Cloud Messaging) and Play in-app updates. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Notifications (Android 13+ requires the runtime permission). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Re-arm the local daily reminder after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".PaperClashApp"
@@ -36,6 +42,42 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Firebase Cloud Messaging: receives push notifications. -->
+        <service
+            android:name=".notify.PaperMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Default icon/channel for FCM notifications when the payload omits them. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="general" />
+
+        <!-- Fires the scheduled local "come back and play" reminder. -->
+        <receiver
+            android:name=".notify.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- Re-schedules the local reminder after the device reboots. -->
+        <receiver
+            android:name=".notify.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Installs a downloaded in-app update when its notification is tapped. -->
+        <receiver
+            android:name=".update.InstallUpdateReceiver"
+            android:exported="false" />
 
         <!-- Shares the victory card image with other apps (no storage permission needed). -->
         <provider

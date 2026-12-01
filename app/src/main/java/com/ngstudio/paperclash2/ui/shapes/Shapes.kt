@@ -2,6 +2,7 @@ package com.ngstudio.paperclash2.ui.shapes
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -9,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,19 +28,25 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +57,7 @@ import com.ngstudio.paperclash2.audio.Sfx
 import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.engine.level.Journey
 import com.ngstudio.paperclash2.engine.surface.SolidCategory
+import com.ngstudio.paperclash2.engine.surface.SolidLibrary
 import com.ngstudio.paperclash2.ui.AppState
 import com.ngstudio.paperclash2.ui.LocalFx
 import com.ngstudio.paperclash2.ui.art.ShapeThumb
@@ -60,33 +70,123 @@ import com.ngstudio.paperclash2.ui.components.VSpace
 import com.ngstudio.paperclash2.ui.theme.PC
 import com.ngstudio.paperclash2.ui.theme.Type
 
-/** Card colour per object family. */
+/** Card colour per object family — vibrant, distinct per category. */
 fun familyColor(c: SolidCategory): Color = when (c) {
-    SolidCategory.BASICS -> PC.Sky
-    SolidCategory.TREATS -> PC.Coral
-    SolidCategory.ANIMALS -> PC.Mint
-    SolidCategory.THINGS -> PC.Grape
-    SolidCategory.SKY -> PC.SkyDark
+    SolidCategory.BASICS  -> Color(0xFF4BA3FF)   // Electric Blue
+    SolidCategory.TREATS  -> Color(0xFFFF6B57)   // Juicy Coral-Red
+    SolidCategory.ANIMALS -> Color(0xFF2EC4A0)   // Tropical Teal
+    SolidCategory.THINGS  -> Color(0xFFFF9A3D)   // Warm Amber
+    SolidCategory.SKY     -> Color(0xFF7A5CFF)   // Deep Violet
+}
+
+/** Tab accent colour — richer/darker shade for selected border & text. */
+private fun familyAccent(c: SolidCategory?): Color = when (c) {
+    SolidCategory.BASICS  -> Color(0xFF1A6FD4)   // Navy Blue
+    SolidCategory.TREATS  -> Color(0xFFD93B22)   // Deep Red
+    SolidCategory.ANIMALS -> Color(0xFF1A9177)   // Deep Teal
+    SolidCategory.THINGS  -> Color(0xFFD97015)   // Burnt Orange
+    SolidCategory.SKY     -> Color(0xFF4E32CC)   // Indigo
+    null                  -> Color(0xFFD97E00)   // Deep Gold
+}
+
+/** "All" tab colour — golden/warm so it stands apart from categories. */
+private val tabAllColor = Color(0xFFFFC83D)      // Sun Yellow
+
+/** Emoji icon per category for the tab bar. */
+private fun categoryEmoji(c: SolidCategory?): String = when (c) {
+    SolidCategory.BASICS  -> "🔷"
+    SolidCategory.TREATS  -> "🍭"
+    SolidCategory.ANIMALS -> "🐾"
+    SolidCategory.THINGS  -> "⚙️"
+    SolidCategory.SKY     -> "🌌"
+    null                  -> "🎮"
 }
 
 /**
- * The Shape Journey map: all 100 objects in the order they open. Each card shows the object,
- * how much of it you have conquered, a crown once it is yours and a lock until the one before it
- * is conquered. Tap an open shape to play it.
+ * A single tab chip in the category tab bar.
+ * [color] = fill/background tint; [accent] = border + text color when selected.
+ */
+@Composable
+private fun CategoryTab(
+    label: String,
+    emoji: String,
+    color: Color,
+    accent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val fillAlpha by animateFloatAsState(if (selected) 0.92f else 0.10f, tween(220), label = "tab_fill")
+    val scale by animateFloatAsState(if (selected) 1.05f else 1f, tween(200), label = "tab_scale")
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .background(color.copy(alpha = fillAlpha))
+            .border(2.dp, if (selected) accent else color.copy(alpha = 0.40f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(emoji, style = Type.small.copy(fontSize = 15.sp))
+            Text(
+                label,
+                style = Type.label.copy(
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) Color.White else accent,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * The Shape Journey map: all 505 objects arranged by category tabs.
+ * "All" shows the full journey order; each category tab filters to that family only.
  */
 @Composable
 fun ShapesTab(state: AppState) {
     val save by state.save.state.collectAsState()
     val current = Progress.currentShape(save)
     val conquered = Progress.shapesConquered(save)
+
+    // null = All, non-null = specific category filter
+    var selectedCategory by rememberSaveable { mutableStateOf<SolidCategory?>(null) }
+
+    // Build the index list to display: either all journey indices, or filtered by category
+    val displayIndices = remember(selectedCategory) {
+        if (selectedCategory == null) {
+            (0 until Journey.count).toList()
+        } else {
+            val cat = selectedCategory!!
+            (0 until Journey.count).filter { k -> Journey.shapeAt(k).category == cat }
+        }
+    }
+
     val grid = rememberLazyGridState()
-    LaunchedEffect(Unit) { grid.scrollToItem((current - 3).coerceAtLeast(0)) }
+    // Scroll to the current shape when "All" tab is active; otherwise scroll to top on tab switch
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory == null) {
+            grid.scrollToItem((displayIndices.indexOf(current).coerceAtLeast(0) - 3).coerceAtLeast(0))
+        } else {
+            grid.scrollToItem(0)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(PC.Cream)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Header
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             OutlinedText("SHAPES", Type.title.copy(color = Color.White), outline = PC.Ink, width = 9f)
             Spacer(Modifier.weight(1f))
             CoinPill(save.coins)
         }
+
+        // Conquest progress summary
         Column(Modifier.padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.ic_crown), null, Modifier.size(26.dp))
@@ -98,13 +198,73 @@ fun ShapesTab(state: AppState) {
             VSpace(4.dp)
             Text("Paint each shape to 100% to open the next one. Every round adds up.", style = Type.small)
         }
-        VSpace(8.dp)
+
+        VSpace(10.dp)
+
+        // ── Category Tab Bar ──────────────────────────────────────────────────
+        val tabScrollState = rememberScrollState()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(tabScrollState)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // "All" tab
+            CategoryTab(
+                label = "All",
+                emoji = categoryEmoji(null),
+                color = tabAllColor,
+                accent = familyAccent(null),
+                selected = selectedCategory == null,
+                onClick = { selectedCategory = null },
+            )
+            // One tab per category
+            SolidCategory.entries.forEach { cat ->
+                CategoryTab(
+                    label = cat.title,
+                    emoji = categoryEmoji(cat),
+                    color = familyColor(cat),
+                    accent = familyAccent(cat),
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                )
+            }
+        }
+
+        // Category sub-title when a tab is active
+        if (selectedCategory != null) {
+            val cat = selectedCategory!!
+            val catCount = displayIndices.size
+            val catConquered = displayIndices.count { k -> Progress.shapePercent(save, k) >= 100f }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(familyAccent(cat))
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "$catConquered / $catCount conquered",
+                    style = Type.small.copy(color = familyAccent(cat), fontWeight = FontWeight.Bold),
+                )
+            }
+        } else {
+            VSpace(6.dp)
+        }
+
+        // ── Shape Grid ────────────────────────────────────────────────────────
         LazyVerticalGrid(
             GridCells.Fixed(3), state = grid,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(Journey.count, key = { Journey.order[it] }) { k ->
+            items(displayIndices, key = { k -> Journey.order[k] }) { k ->
                 ShapeCard(state, k, k == current)
             }
         }

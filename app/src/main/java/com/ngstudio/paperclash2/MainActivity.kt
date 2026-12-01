@@ -1,10 +1,13 @@
 package com.ngstudio.paperclash2
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -12,10 +15,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.ngstudio.paperclash2.game.GameController
 import com.ngstudio.paperclash2.ui.AppState
 import com.ngstudio.paperclash2.ui.PaperClashRoot
+import com.ngstudio.paperclash2.update.InAppUpdater
 
 class MainActivity : ComponentActivity() {
     private lateinit var controller: GameController
     private lateinit var state: AppState
+    private lateinit var updater: InAppUpdater
+
+    private val requestNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* best effort */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -28,7 +36,26 @@ class MainActivity : ComponentActivity() {
         controller = GameController(applicationContext, app.audio, app.haptics)
         state = AppState(app, controller)
         state.applySettings()
+
+        updater = InAppUpdater(this).also { it.register() }
+        requestNotificationPermissionIfNeeded()
+
         setContent { PaperClashRoot(state) }
+    }
+
+    /** Trigger an in-app update check on demand (used by the debug developer panel). */
+    fun checkForUpdates() {
+        updater.check()
+    }
+
+    /** Ask for POST_NOTIFICATIONS once on Android 13+; older versions need no runtime grant. */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     /** Full-screen while playing; system bars come back with a swipe. */
@@ -46,6 +73,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         controller.surface?.onResume()
         (application as PaperClashApp).audio.onResume()
+        updater.check()
+    }
+
+    override fun onDestroy() {
+        updater.unregister()
+        super.onDestroy()
     }
 
     override fun onPause() {

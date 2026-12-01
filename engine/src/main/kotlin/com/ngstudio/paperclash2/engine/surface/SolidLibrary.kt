@@ -15,22 +15,22 @@ import kotlin.math.sin
 
 /** Every playable 3D object, in album order. All are original designs. */
 object SolidLibrary {
-    private const val INK = 0xFF26263A.toInt()
-    private const val WHITE = 0xFFFFFFFF.toInt()
-    private const val ORANGE = 0xFFFF9A2E.toInt()
-    private const val BROWN = 0xFF7A4B2A.toInt()
-    private const val LEAF = 0xFF4CB050.toInt()
-    private const val RED = 0xFFE8344A.toInt()
-    private const val PINK = 0xFFFF7FA0.toInt()
-    private const val GOLD = 0xFFFFC23D.toInt()
-    private const val SKYBLUE = 0xFF6CC8FF.toInt()
-    private const val LAVENDER = 0xFFB8A6FF.toInt()
-    private const val NEUTRAL = 0xFFFFFFFF.toInt()
+    internal const val INK = 0xFF26263A.toInt()
+    internal const val WHITE = 0xFFFFFFFF.toInt()
+    internal const val ORANGE = 0xFFFF9A2E.toInt()
+    internal const val BROWN = 0xFF7A4B2A.toInt()
+    internal const val LEAF = 0xFF4CB050.toInt()
+    internal const val RED = 0xFFE8344A.toInt()
+    internal const val PINK = 0xFFFF7FA0.toInt()
+    internal const val GOLD = 0xFFFFC23D.toInt()
+    internal const val SKYBLUE = 0xFF6CC8FF.toInt()
+    internal const val LAVENDER = 0xFFB8A6FF.toInt()
+    internal const val NEUTRAL = 0xFFFFFFFF.toInt()
 
-    private fun eyes(x: Float, y: Float, z: Float, size: Float) =
+    internal fun eyes(x: Float, y: Float, z: Float, size: Float) =
         listOf(Decor(DecorKind.EYE, x, y, z, size, INK), Decor(DecorKind.EYE, -x, y, z, size, INK))
 
-    private fun translate(s: Sdf3, tx: Float, ty: Float, tz: Float) = Sdf.translate(s, tx, ty, tz)
+    internal fun translate(s: Sdf3, tx: Float, ty: Float, tz: Float) = Sdf.translate(s, tx, ty, tz)
 
     val all: List<SolidDef> = listOf(
         // ------------------------------------------------------------------ basics
@@ -259,7 +259,12 @@ object SolidLibrary {
             "balloon", "Balloon", SolidCategory.SKY, 0, true, 0xFFFFE8EE.toInt(),
             smooth(0.2f, ellipsoid(0.82f, 0.98f, 0.82f, 0f, 0.12f, 0f), roundCone(0.13f, 0.24f, 0.3f, y0 = -1.0f)),
         ),
-    ) + more()
+    ) + more() +
+        SolidLibraryBasics.more() +
+        SolidLibraryTreats.more() +
+        SolidLibraryAnimals.more() +
+        SolidLibraryThings.more() +
+        SolidLibrarySky.more()
 
     /** The second 53 objects (the journey's 100). */
     private fun more(): List<SolidDef> = listOf(

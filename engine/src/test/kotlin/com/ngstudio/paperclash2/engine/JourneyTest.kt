@@ -12,9 +12,9 @@ import org.junit.Test
 
 class JourneyTest {
     @Test
-    fun journeyVisitsAllHundredShapesOnce() {
-        assertEquals(100, SolidLibrary.all.size)
-        assertEquals(100, Journey.order.size)
+    fun journeyVisitsAllShapesOnce() {
+        assertEquals(505, SolidLibrary.all.size)
+        assertEquals(505, Journey.order.size)
         assertEquals(Journey.order.size, Journey.order.toSet().size)
         assertEquals("cube", Journey.order[0])
         // easy first: the first ten shapes are all smooth (tier 0)

@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Image
@@ -159,15 +160,28 @@ fun PaperClashRoot(state: AppState) {
 @Composable
 private fun ExitDialog(state: AppState) {
     val context = LocalContext.current
-    GameDialog(onDismiss = { state.exitAsk = false }) {
+    GameDialog(onDismiss = { state.exitAsk = false }, tape = PC.Coral) {
+        Image(
+            painter = painterResource(R.drawable.splash_emblem),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .size(84.dp),
+        )
+        VSpace(10.dp)
         Text("Leaving already?", style = Type.heading, modifier = Modifier.align(Alignment.CenterHorizontally))
         VSpace(8.dp)
-        Text("Your progress is saved. Come back soon to paint more worlds!", style = Type.body, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(
+            "Your progress is saved. Come back soon to paint more worlds!",
+            style = Type.body,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         VSpace(18.dp)
-        Row {
+        Row(Modifier.fillMaxWidth()) {
             GameButton("Stay", { state.exitAsk = false }, Modifier.weight(1f), color = PC.Mint, dark = PC.MintDark)
             Spacer(Modifier.width(12.dp))
-            GameButton("Exit", { (context as? Activity)?.finish() }, Modifier.weight(1f), sound = Sfx.UI_BACK)
+            GameButton("Exit", { (context as? Activity)?.finish() }, Modifier.weight(1f), color = PC.Coral, dark = PC.CoralDark, sound = Sfx.UI_BACK)
         }
     }
 }

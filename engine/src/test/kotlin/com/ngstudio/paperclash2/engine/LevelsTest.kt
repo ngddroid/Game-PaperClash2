@@ -17,14 +17,15 @@ class LevelsTest {
     fun everyObjectIsAClosedPlayableSurface() {
         assertTrue(SolidLibrary.all.size >= 45)
         assertEquals(SolidLibrary.all.size, SolidLibrary.all.map { it.id }.toSet().size)
+        val fails = ArrayList<String>()
         for (d in SolidLibrary.all) {
             val s = SolidLibrary.shape(d.id)
-            assertTrue("${d.id} pinches (min ${s.minR})", s.minR > 0.15f)
-            assertTrue("${d.id} too big (max ${s.maxR})", s.maxR < 2.2f)
-            assertTrue("${d.id} area ${s.area}", s.area > 3f)
-            // a long thin object would make cells very uneven
-            assertTrue("${d.id} too stretched (${s.maxR / s.minR})", s.maxR / s.minR < 6f)
+            if (s.minR <= 0.15f) fails += "${d.id} pinches (min ${s.minR})"
+            if (s.maxR >= 2.2f) fails += "${d.id} too big (max ${s.maxR})"
+            if (s.area <= 3f) fails += "${d.id} area ${s.area}"
+            if (s.maxR / s.minR >= 6f) fails += "${d.id} too stretched (${s.maxR / s.minR})"
         }
+        assertTrue(fails.joinToString("\n"), fails.isEmpty())
     }
 
     @Test

@@ -49,9 +49,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
+import com.google.firebase.messaging.FirebaseMessaging
 import com.ngstudio.paperclash2.BuildConfig
+import com.ngstudio.paperclash2.MainActivity
 import com.ngstudio.paperclash2.R
+import com.ngstudio.paperclash2.analytics.Analytics
+import com.ngstudio.paperclash2.analytics.Crash
 import com.ngstudio.paperclash2.audio.Sfx
+import com.ngstudio.paperclash2.notify.LocalReminder
+import com.ngstudio.paperclash2.notify.Notifications
 import com.ngstudio.paperclash2.data.Progress
 import com.ngstudio.paperclash2.data.Settings
 import com.ngstudio.paperclash2.engine.level.Journey
@@ -353,6 +359,7 @@ fun HowToPlayScreen(state: AppState) {
 @Composable
 private fun DebugPanel(state: AppState, onClose: () -> Unit) {
     var jump by remember { mutableStateOf("100") }
+    val ctx = LocalContext.current
     GameDialog(onDismiss = onClose, tape = PC.Grape) {
         Text("Developer panel", style = Type.heading)
         Text("Debug builds only.", style = Type.small)
@@ -380,6 +387,64 @@ private fun DebugPanel(state: AppState, onClose: () -> Unit) {
             GameButton("Reset daily gift & spin", { state.save.update { it.copy(daily = it.daily.copy(lastClaimDay = -1), spinDay = -1) } }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Pink, dark = PC.PinkDark)
             GameButton("Toggle FPS counter", { state.save.update { it.copy(settings = it.settings.copy(showFps = !it.settings.showFps)) } }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Grape, dark = PC.GrapeDark)
             GameButton("Replay onboarding", { onClose(); state.save.update { it.copy(onboarded = false) }; state.reset(Screen.Onboarding) }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Coral, dark = PC.CoralDark)
+
+            VSpace(10.dp)
+            Text("Firebase & notifications", style = Type.heading)
+            Text("Test the new services. Notifications need the permission granted.", style = Type.small)
+            VSpace(6.dp)
+
+            GameButton("Show local notification now", {
+                if (Notifications.canPost(ctx)) {
+                    Notifications.show(
+                        ctx, Notifications.CHANNEL_REMINDERS,
+                        "Your planes miss you ✈️", "This is a test local reminder.", id = 9001,
+                    )
+                    state.toast = "Posted a local notification"
+                } else {
+                    state.toast = "Enable notifications permission first"
+                }
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Sky, dark = PC.SkyDark)
+
+            GameButton("Simulate a push notification", {
+                if (Notifications.canPost(ctx)) {
+                    Notifications.show(
+                        ctx, Notifications.CHANNEL_GENERAL,
+                        "News & updates", "This looks just like a real FCM push.", id = 9002,
+                    )
+                    state.toast = "Posted a push-style notification"
+                } else {
+                    state.toast = "Enable notifications permission first"
+                }
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Sky, dark = PC.SkyDark)
+
+            GameButton("Schedule daily reminder", {
+                LocalReminder.scheduleDaily(ctx)
+                state.toast = "Daily reminder scheduled (approx 7pm)"
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Mint, dark = PC.MintDark)
+
+            GameButton("Log FCM token (logcat)", {
+                FirebaseMessaging.getInstance().token
+                    .addOnSuccessListener { t ->
+                        android.util.Log.i("PaperFCM", "FCM token: $t")
+                        state.toast = "Token in logcat (tag PaperFCM)"
+                    }
+                    .addOnFailureListener { state.toast = "Token failed: ${it.message}" }
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Mint, dark = PC.MintDark)
+
+            GameButton("Send test analytics event", {
+                Analytics.logEvent("debug_test_event", mapOf("source" to "dev_panel"))
+                state.toast = "Logged debug_test_event (DebugView shows it live)"
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Grape, dark = PC.GrapeDark)
+
+            GameButton("Check for in-app update", {
+                (ctx as? MainActivity)?.checkForUpdates()
+                state.toast = "Checked (only Play-installed builds find updates)"
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Grape, dark = PC.GrapeDark)
+
+            GameButton("Force a test crash", {
+                Crash.log("Test crash from developer panel")
+                throw RuntimeException("Paper Clash test crash (developer panel)")
+            }, Modifier.fillMaxWidth(), height = 44.dp, color = PC.Coral, dark = PC.CoralDark)
         }
     }
 }

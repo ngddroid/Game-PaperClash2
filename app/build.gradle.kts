@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 // Release signing: put storeFile/storePassword/keyAlias/keyPassword in keystore.properties (not in git).
@@ -69,6 +71,16 @@ android {
 
 dependencies {
     implementation(project(":engine"))
+
+    // Firebase: Crashlytics, Analytics, Cloud Messaging (push). BoM aligns versions.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.messaging)
+
+    // Google Play in-app updates.
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
