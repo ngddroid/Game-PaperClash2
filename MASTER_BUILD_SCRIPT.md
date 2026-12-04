@@ -48,7 +48,7 @@ Read in full: `World.kt`, `BotBrain.kt`, `Player.kt`, `LandLayer.kt`, `GameRende
 - **Not carried over:** countries and geo data, candy art and theme, LAN party rooms (possible later), Firebase and VIP (they need your accounts).
 
 ### 1.3 Project and machine (checked)
-- `PaperClash2` is a fresh Android Studio template: AGP 9.4.1 (built-in Kotlin), Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, compile/target SDK 37, minSdk 24, package `com.ngstudio.paperclash2`. The template's libraries and the extra ones planned below are already in the local Gradle cache; internet works.
+- `PaperClash2` is a fresh Android Studio template: AGP 9.4.1 (built-in Kotlin), Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, compile/target SDK 37, minSdk 24, package `com.ngstudio.landrush.paperclash.io3d`. The template's libraries and the extra ones planned below are already in the local Gradle cache; internet works.
 - JDKs: Android Studio JBR 25 (runs Gradle) and JBR 21 (engine toolchain). Python 3.9 + Pillow; no ffmpeg or numpy.
 - Devices: **Realme RMX5313** (Android 16, Mali-G57, 720×1600, 360 dp wide) is the performance baseline; the API 35 emulator (software GPU) is for functional checks.
 
@@ -331,7 +331,7 @@ PaperClash2/
 ---
 
 ## 15. Defaults chosen (easy to change later)
-- Name "Paper Clash 2", package `com.ngstudio.paperclash2`, developer "NG Studio" in the legal pages.
+- Name "Paper Clash 2", package `com.ngstudio.landrush.paperclash.io3d`, developer "NG Studio" in the legal pages.
 - Paper-plane heroes on die-cut shapes (Papercraft Desk).
 - Crossing your own ribbon is safe; snipping a rival steals their land (as in Paper Clash 1).
 - Portrait only; English only (all text in `strings.xml`, ready for translation).

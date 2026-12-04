@@ -30,7 +30,7 @@ The engine tests include `LevelsTest` (all 5000 levels build and validate), `Jou
 
 ## Modules
 
-`:engine` is pure Kotlin/JVM with no Android imports. It holds every game rule, so it is deterministic and fast to test. Its packages (under `com.ngstudio.paperclash2.engine`):
+`:engine` is pure Kotlin/JVM with no Android imports. It holds every game rule, so it is deterministic and fast to test. Its packages (under `com.ngstudio.landrush.paperclash.io3d.engine`):
 
 | Package | Contents |
 |---|---|
@@ -42,7 +42,7 @@ The engine tests include `LevelsTest` (all 5000 levels build and validate), `Jou
 | `game` | `GameSession`: one level's or journey round's state machine (READY → PLAYING → DOWN → ENDED), goals and stars, revive, `bank` (end a journey round and keep its gain), autopilot |
 | `sim` | Headless `Simulator` and `BalanceReport` |
 
-`:app` is the Android app: Compose UI over an OpenGL ES 3.0 renderer. Its packages (under `com.ngstudio.paperclash2`):
+`:app` is the Android app: Compose UI over an OpenGL ES 3.0 renderer. Its packages (under `com.ngstudio.landrush.paperclash.io3d`):
 
 | Package | Contents |
 |---|---|

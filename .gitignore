@@ -19,9 +19,11 @@ keystore.properties
 # Python environments for tools/
 tools/.venv/
 
-# Godot studio: binaries and build outputs
+# Godot art studio: the heavy workspace (meshes ~1GB, renders, .godot cache, Godot binary)
+# lives OUTSIDE the repo now (default ../paperclash-godot) so the IDE never indexes it; see
+# tools/godot/README.md. These guard against accidental in-tree regeneration:
 tools/godot/bin/
 tools/godot/download/
 tools/godot/meshes/
 tools/godot/out/
-tools/godot/project/.godot/
+tools/godot/**/.godot/

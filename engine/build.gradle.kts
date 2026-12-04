@@ -37,7 +37,7 @@ tasks.test {
 tasks.register<JavaExec>("balanceReport") {
     group = "verification"
     description = "Runs the headless balance simulation and writes docs/BALANCE_REPORT.md"
-    mainClass.set("com.ngstudio.paperclash2.engine.sim.BalanceReportKt")
+    mainClass.set("com.ngstudio.landrush.paperclash.io3d.engine.sim.BalanceReportKt")
     classpath = sourceSets["main"].runtimeClasspath
     maxHeapSize = "3g"
     args(
@@ -50,7 +50,7 @@ tasks.register<JavaExec>("balanceReport") {
 // ./gradlew :engine:balanceDiag -Plevels=20,100,300 [-Pseeds=16]: per-level win / pop / end-% details
 tasks.register<JavaExec>("balanceDiag") {
     group = "verification"
-    mainClass.set("com.ngstudio.paperclash2.engine.sim.BalanceReportKt")
+    mainClass.set("com.ngstudio.landrush.paperclash.io3d.engine.sim.BalanceReportKt")
     classpath = sourceSets["main"].runtimeClasspath
     maxHeapSize = "3g"
     val lv = (project.findProperty("levels") ?: "20,100").toString().split(",")

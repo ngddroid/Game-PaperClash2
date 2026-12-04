@@ -16,17 +16,17 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.ngstudio.paperclash2"
+    namespace = "com.ngstudio.landrush.paperclash.io3d"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.ngstudio.paperclash2"
+        applicationId = "com.ngstudio.landrush.paperclash.io3d"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,6 +50,9 @@ android {
             optimization {
                 enable = true
             }
+            // Custom keep rules on top of the default/optimize + library consumer rules. Needed so
+            // R8 full mode doesn't strip Firebase ComponentRegistrar constructors (see the file).
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -84,6 +87,9 @@ dependencies {
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    // Override the fragment 1.1.0 pulled transitively by Play Services / app-update so the
+    // ActivityResult APIs use a version >= 1.3.0 (fixes the InvalidFragmentVersionForActivityResult lint).
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
